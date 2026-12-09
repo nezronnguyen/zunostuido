@@ -276,8 +276,12 @@ function renderTeamMarquee() {
     const avatarHtml = m.avatar_url
       ? `<img src="${esc(m.avatar_url)}" alt="${esc(m.name)}" class="team-avatar" />`
       : `<div class="team-avatar">${esc(initial)}</div>`;
+    const hex = (m.role_hex && /^#[0-9a-fA-F]{6}$/.test(m.role_hex)) ? m.role_hex : '';
+    const customStyle = hex
+      ? ` style="--role-accent:${hex};--role-glow:${hex}44;--role-text:${hex};--role-bg:${hex}22;--role-border:${hex}77;"`
+      : '';
     return `
-      <div class="team-card role-${color}">
+      <div class="team-card role-${color}"${customStyle}>
         <div class="team-card-head">
           ${avatarHtml}
           <div>

@@ -27,6 +27,9 @@ const PORT = Number(process.env.PORT || 4000);
 const BASE_URL = (process.env.BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
 const DISCORD_CLIENT_ID = (process.env.DISCORD_CLIENT_ID || '').trim();
 const DISCORD_CLIENT_SECRET = (process.env.DISCORD_CLIENT_SECRET || '').trim();
+const DISCORD_BOT_TOKEN = (process.env.DISCORD_BOT_TOKEN || '').trim();
+const DISCORD_GUILD_ID = (process.env.DISCORD_GUILD_ID || '').trim();
+const DISCORD_TEAM_ROLE_ID = (process.env.DISCORD_TEAM_ROLE_ID || '1580239102601597060').trim();
 const DISCORD_INVITE = (process.env.DISCORD_INVITE || 'https://discord.gg/Bfd8FbmWSB').trim();
 const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')).trim();
 const INTERNAL_API_KEY = (process.env.INTERNAL_API_KEY || '').trim();
@@ -146,6 +149,83 @@ function renderErrorHtml(title, msg, hint = '') {
   h2{color:#38bdf8;margin:0 0 10px}p{color:#cbd5e1;line-height:1.5}code{display:block;margin:10px 0;padding:8px;border-radius:8px;background:#060b16;color:#7dd3fc;font-size:12px}
   a{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:10px;background:linear-gradient(90deg,#0052ff,#00a8ff);color:#fff;text-decoration:none;font-weight:600}</style>
   </head><body><div class="card"><h2>${title}</h2><p>${msg}</p>${hint ? `<code>${hint}</code>` : ''}<a href="/">Về trang chủ ZUNO STORE</a></div></body></html>`;
+}
+
+let DiscordTeamCache = { ts: 0, members: null, error: null };
+
+function intToHexColor(num) {
+  if (!num || Number(num) === 0) return '';
+  return `#${Number(num).toString(16).padStart(6, '0')}`;
+}
+
+async function fetchDiscordTeamMembers(force = false) {
+  if (!DISCORD_BOT_TOKEN || !DISCORD_GUILD_ID || !DISCORD_TEAM_ROLE_ID) {
+    return { ok: false, configured: false, members: [] };
+  }
+  if (!force && DiscordTeamCache.members && (Date.now() - DiscordTeamCache.ts) < 120000) {
+    return { ok: true, configured: true, members: DiscordTeamCache.members, cached: true };
+  }
+  try {
+    const headers = { Authorization: `Bot ${DISCORD_BOT_TOKEN}` };
+    const [rolesResp, membersResp] = await Promise.all([
+      fetch(`https://discord.com/api/v10/guilds/${DISCORD_GUILD_ID}/roles`, { headers }),
+      fetch(`https://discord.com/api/v10/guilds/${DISCORD_GUILD_ID}/members?limit=1000`, { headers }),
+    ]);
+    if (!rolesResp.ok || !membersResp.ok) {
+      const code = !rolesResp.ok ? rolesResp.status : membersResp.status;
+      const errMsg = `Discord API trả mã ${code} (kiểm tra Bot Token, Guild ID và bật Server Members Intent).`;
+      DiscordTeamCache = { ts: Date.now(), members: null, error: errMsg };
+      return { ok: false, configured: true, error: errMsg, members: [] };
+    }
+    const roles = await rolesResp.json();
+    const rawMembers = await membersResp.json();
+    const roleMap = new Map(roles.map((r) => [String(r.id), r]));
+
+    const teamMembers = rawMembers
+      .filter((m) => m && m.user && !m.user.bot && Array.isArray(m.roles) && m.roles.includes(DISCORD_TEAM_ROLE_ID))
+      .map((m) => {
+        const u = m.user;
+        const memberRoles = m.roles
+          .map((rid) => roleMap.get(String(rid)))
+          .filter((r) => r && r.id !== DISCORD_GUILD_ID)
+          .sort((a, b) => (b.position || 0) - (a.position || 0));
+
+        const topRole = memberRoles[0] || roleMap.get(DISCORD_TEAM_ROLE_ID) || { name: 'ZUNO Team', color: 0, position: 0 };
+        const coloredRole = memberRoles.find((r) => r.color && r.color !== 0) || topRole;
+        const otherRoles = memberRoles
+          .filter((r) => r.id !== topRole.id && r.id !== DISCORD_TEAM_ROLE_ID)
+          .slice(0, 3)
+          .map((r) => r.name);
+
+        let avatarUrl = '';
+        if (m.avatar) {
+          avatarUrl = `https://cdn.discordapp.com/guilds/${DISCORD_GUILD_ID}/users/${u.id}/avatars/${m.avatar}.${m.avatar.startsWith('a_') ? 'gif' : 'png'}?size=128`;
+        } else if (u.avatar) {
+          avatarUrl = `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.${u.avatar.startsWith('a_') ? 'gif' : 'png'}?size=128`;
+        } else {
+          avatarUrl = 'https://cdn.discordapp.com/embed/avatars/0.png';
+        }
+
+        return {
+          id: `discord-${u.id}`,
+          name: m.nick || u.global_name || u.username,
+          discord_tag: `@${u.username}`,
+          role: topRole.name,
+          role_color: 'sky',
+          role_hex: intToHexColor(coloredRole.color),
+          specialty: otherRoles.length ? otherRoles.join(' • ') : 'Thành viên chính thức ZUNO STUDIO',
+          avatar_url: avatarUrl,
+          sort_order: -(topRole.position || 0),
+          from_discord: true,
+        };
+      })
+      .sort((a, b) => a.sort_order - b.sort_order);
+
+    DiscordTeamCache = { ts: Date.now(), members: teamMembers, error: null };
+    return { ok: true, configured: true, members: teamMembers };
+  } catch (err) {
+    return { ok: false, configured: true, error: err.message, members: [] };
+  }
 }
 
 function isValidHttpUrl(str) {
@@ -373,7 +453,23 @@ async function handleRequest(req, res) {
     }
 
     if (method === 'GET' && pathname === '/api/team') {
-      return sendJson(res, 200, { ok: true, members: store.listTeamMembers() });
+      const synced = await fetchDiscordTeamMembers();
+      if (synced.ok && synced.members.length > 0) {
+        return sendJson(res, 200, {
+          ok: true,
+          source: 'discord',
+          teamRoleId: DISCORD_TEAM_ROLE_ID,
+          members: synced.members,
+        });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        source: 'manual',
+        teamRoleId: DISCORD_TEAM_ROLE_ID,
+        discordConfigured: synced.configured,
+        discordError: synced.error || null,
+        members: store.listTeamMembers(),
+      });
     }
 
     // FiveM Server Integration API (License Key & Global PlayPass Ban)
