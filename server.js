@@ -268,8 +268,12 @@ function isValidHttpUrl(str) {
   }
 }
 
-async function postProductToDiscord(product, channels = [], customNote = '', customTarget = '', partnerMeta = {}) {
-  const webhooks = store.getWebhookSettings();
+async function postProductToDiscord(product, channels = [], customNote = '', customTarget = '', partnerMeta = {}, fallbackWebhooks = null) {
+  const savedWebhooks = store.getWebhookSettings();
+  const webhooks = { ...(fallbackWebhooks && typeof fallbackWebhooks === 'object' ? fallbackWebhooks : {}) };
+  for (const [k, v] of Object.entries(savedWebhooks)) {
+    if (String(v || '').trim()) webhooks[k] = v;
+  }
   const rawList = Array.isArray(channels) ? [...channels] : [];
   const results = [];
 
@@ -914,7 +918,7 @@ async function handleRequest(req, res) {
         const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
         const targetChannel = String(body.discordTargetChannel || '').trim();
         const discordResults = (channels.length || targetChannel)
-          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {})
+          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {}, body.fallbackWebhooks || null)
           : [];
         return sendJson(res, 200, { ok: true, product, discordResults });
       }
@@ -924,7 +928,7 @@ async function handleRequest(req, res) {
         const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
         const targetChannel = String(body.discordTargetChannel || '').trim();
         const discordResults = (channels.length || targetChannel)
-          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {})
+          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {}, body.fallbackWebhooks || null)
           : [];
         return sendJson(res, 200, { ok: true, product, discordResults });
       }
@@ -941,7 +945,7 @@ async function handleRequest(req, res) {
           ? body.discordChannels
           : ['auto_category'];
         const targetChannel = String(body.discordTargetChannel || '').trim();
-        const discordResults = await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {});
+        const discordResults = await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {}, body.fallbackWebhooks || null);
         store.addAudit(actor, 'products.repost_discord', { id: product.id, channels, targetChannel, discordResults });
         return sendJson(res, 200, { ok: true, discordResults });
       }
