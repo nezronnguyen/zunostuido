@@ -108,29 +108,34 @@ if (productCount === 0) {
     'zn-playpass',
     'ZN PlayPass & Global Ban',
     'Hệ thống Allowlist, xác minh Avatar Steam/Discord, đồng bộ Discord Role, hàng chờ Queue và đồng bộ Ban tổng toàn hệ thống.',
-    '199.000đ',
-    '1.890.000đ',
-    '3.500.000đ',
+    '49.000đ',
+    '450.000đ',
+    '790.000đ',
     JSON.stringify(['Xác minh Avatar Steam & Discord', 'Đồng bộ Role Discord tự động', 'Đồng bộ Global Ban Website', 'Hàng chờ ưu tiên & Grace Slot'])
   );
   ins.run(
     'zn-anticheat',
     'ZN Anticheat V4 + Web Console',
     'Hệ thống Anticheat đa lớp (Event, Entity, Weapon, Movement, Client Guard) kèm Web Console quản trị không cần vào game.',
-    '299.000đ',
-    '2.890.000đ',
-    '5.500.000đ',
+    '79.000đ',
+    '750.000đ',
+    '1.290.000đ',
     JSON.stringify(['Web Console đăng nhập Discord', 'Đồng bộ Ban 2 chiều PlayPass', 'Chặn Exploit & Entity Spam', 'Cập nhật chữ ký liên tục'])
   );
   ins.run(
     'zn-fullpack',
     'ZUNO Full Security Suite',
     'Trọn bộ ZN PlayPass + ZN Anticheat V4 + ZN Protect + ZN AntiDump mở khóa toàn bộ API bảo mật ZUNO STUDIO.',
-    '399.000đ',
-    '3.990.000đ',
-    '7.900.000đ',
+    '99.000đ',
+    '990.000đ',
+    '1.690.000đ',
     JSON.stringify(['Mở khóa toàn bộ sản phẩm ZUNO', 'Hỗ trợ kỹ thuật ưu tiên 1-1', 'Global Ban Network dùng chung', 'Miễn phí mọi bản cập nhật'])
   );
+} else {
+  // Update legacy default prices if untouched
+  db.prepare("UPDATE products SET price_month = '49.000đ', price_year = '450.000đ', price_lifetime = '790.000đ' WHERE slug = 'zn-playpass' AND price_month = '199.000đ'").run();
+  db.prepare("UPDATE products SET price_month = '79.000đ', price_year = '750.000đ', price_lifetime = '1.290.000đ' WHERE slug = 'zn-anticheat' AND price_month = '299.000đ'").run();
+  db.prepare("UPDATE products SET price_month = '99.000đ', price_year = '990.000đ', price_lifetime = '1.690.000đ' WHERE slug = 'zn-fullpack' AND price_month = '399.000đ'").run();
 }
 
 const PLAN_DAYS = {
