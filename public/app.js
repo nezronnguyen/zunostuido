@@ -6,6 +6,9 @@ const state = {
   adminTeam: [],
   selectedPlan: 'monthly',
   selectedCategory: 'all',
+  selectedResPrice: 'all',
+  selectedResSort: 'newest',
+  resSearch: '',
   discordInvite: 'https://discord.gg/Bfd8FbmWSB',
 };
 
@@ -108,15 +111,17 @@ function switchTab(tab) {
 }
 
 const RESOURCE_GROUPS = [
-  { id: 'all', label: 'Tất cả Resource', desc: '' },
-  { id: 'dev-script', label: '💻 DEV SCRIPT', desc: 'Script FiveM độc quyền • UI NUI • Tối ưu 0.00ms' },
-  { id: 'dev-launcher', label: '🚀 DEV LAUNCHER', desc: 'Launcher riêng theo thương hiệu • Auto-Connect 1 click' },
-  { id: 'dev-server', label: '🖥️ DEV SERVER', desc: 'Setup Server trọn gói • VPS • Database • Tối ưu FPS' },
-  { id: 'des-map', label: '🗺️ DESIGN MAP / MLO', desc: 'Thiết kế Map • Nội thất MLO • Chỉnh sửa ánh sáng' },
-  { id: 'des-clothing', label: '👕 QUẦN ÁO & PACK', desc: 'Pack Clothing Nam/Nữ • Đồng phục Gang / Ngành' },
-  { id: 'decal', label: '🚗 DECAL XE', desc: 'Thiết kế Decal Xe • Livery 2K/4K sắc nét' },
-  { id: 'weapon', label: '🔫 VŨ KHÍ GTA 5', desc: 'Vũ Khí GTA 5 • Skin Súng Custom & Pack Inventory' },
+  { id: 'all', label: '📦 All Resources', tag: 'RESOURCE' },
+  { id: 'dev-script', label: '💻 Scripts', tag: 'SCRIPTS' },
+  { id: 'des-map', label: '🗺️ MLOs / Map', tag: 'MAP / MLO' },
+  { id: 'des-clothing', label: '👕 Clothes / Pack', tag: 'CLOTHES' },
+  { id: 'decal', label: '🚗 Decal / Xe', tag: 'DECAL' },
+  { id: 'weapon', label: '🔫 Weapons', tag: 'WEAPONS' },
+  { id: 'dev-launcher', label: '🚀 Launcher', tag: 'LAUNCHER' },
+  { id: 'dev-server', label: '🖥️ Server', tag: 'SERVER' },
 ];
+
+const CORNER_TAG_BY_CAT = Object.fromEntries(RESOURCE_GROUPS.map((c) => [c.id, c.tag]));
 
 const CATEGORY_LABELS = {
   security: '🛡️ Bảo mật & PlayPass',
@@ -165,9 +170,18 @@ function closeVideoModal() {
 function renderCategoryPills() {
   const wrap = $('#categoryPills');
   if (!wrap) return;
-  wrap.innerHTML = RESOURCE_GROUPS.map((c) => (
-    `<button class="cat-pill ${state.selectedCategory === c.id ? 'active' : ''}" data-cat="${esc(c.id)}">${esc(c.label)}</button>`
-  )).join('');
+  const resProducts = state.products.filter((p) => p.pricing_type !== 'subscription');
+  wrap.innerHTML = RESOURCE_GROUPS.map((c) => {
+    const count = c.id === 'all'
+      ? resProducts.length
+      : resProducts.filter((p) => normalizeResourceGroup(p.category) === c.id).length;
+    return `
+      <button type="button" class="res-side-btn ${state.selectedCategory === c.id ? 'active' : ''}" data-cat="${esc(c.id)}">
+        <span>${esc(c.label)}</span>
+        <span class="res-side-count">${count}</span>
+      </button>
+    `;
+  }).join('');
 }
 
 function syncKeyProductSelect() {
@@ -226,14 +240,62 @@ function buildProductCard(p, { isResource = false, plan = 'monthly', cycleText =
   `;
 }
 
+function isFreeResource(p) {
+  return String(p.price_lifetime || '').trim().toUpperCase() === 'FREE';
+}
+
+function formatShortDate(ts) {
+  if (!ts) return 'Mới đăng';
+  const d = new Date(Number(ts) * 1000);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function buildResourceGridCard(p) {
+  const normCat = normalizeResourceGroup(p.category);
+  const cornerTag = (p.badge_label && p.badge_label.trim())
+    ? p.badge_label.trim().toUpperCase()
+    : (CORNER_TAG_BY_CAT[normCat] || 'RESOURCE');
+  const isFree = isFreeResource(p);
+  const priceText = String(p.price_lifetime || '').trim();
+  const badgeHtml = isFree
+    ? '<span class="res-badge-free">FREE</span>'
+    : `<span class="res-badge-ticket">${esc(priceText || 'TICKET')}</span>`;
+  const thumbHtml = p.image_url
+    ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" class="res-cover" />`
+    : '<img src="/assets/badge.png" alt="ZUNO" class="res-fallback-logo" />';
+  const fwText = (p.frameworks && p.frameworks.length) ? p.frameworks[0] : '';
+
+  return `
+    <article class="res-card">
+      <div class="res-thumb">
+        <span class="res-corner-tag">${esc(cornerTag)}</span>
+        ${p.video_url ? `<button type="button" class="res-play-btn" data-video-url="${esc(p.video_url)}" data-video-title="${esc(p.name)}">▶ Demo</button>` : ''}
+        ${thumbHtml}
+      </div>
+      <div class="res-body">
+        <h3 class="res-title" title="${esc(p.name)}">${esc(p.name)}</h3>
+        ${p.description ? `<p class="res-desc">${esc(p.description)}</p>` : ''}
+        <div class="res-meta">
+          <span>📅 ${esc(formatShortDate(p.created_at))}</span>
+          ${fwText ? `<span>• ${esc(fwText)}</span>` : ''}
+        </div>
+        <div class="res-footer">
+          ${badgeHtml}
+          <a href="${esc(state.discordInvite)}" target="_blank" rel="noopener" class="res-ticket-link">🎫 Ticket</a>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
 function renderProducts() {
   const keyGrid = $('#productsGrid');
-  const resWrap = $('#resourcesGroupsWrap');
+  const resGrid = $('#resourcesGrid');
   const plan = state.selectedPlan;
   const cycleText = plan === 'lifetime' ? '/ vĩnh viễn' : plan === 'yearly' ? '/ năm (365 ngày)' : '/ tháng (30 ngày)';
 
   const subProducts = state.products.filter((p) => p.pricing_type === 'subscription');
-  const resProducts = state.products.filter((p) => p.pricing_type !== 'subscription');
+  let resProducts = state.products.filter((p) => p.pricing_type !== 'subscription');
 
   if (keyGrid) {
     keyGrid.innerHTML = subProducts.length
@@ -241,31 +303,33 @@ function renderProducts() {
       : '<div class="panel" style="grid-column:1/-1;text-align:center"><p class="muted">Chưa có gói License Key nào.</p></div>';
   }
 
-  if (resWrap) {
-    const groupsToShow = state.selectedCategory === 'all'
-      ? RESOURCE_GROUPS.filter((g) => g.id !== 'all')
-      : RESOURCE_GROUPS.filter((g) => g.id === state.selectedCategory);
+  if (resGrid) {
+    if (state.selectedCategory !== 'all') {
+      resProducts = resProducts.filter((p) => normalizeResourceGroup(p.category) === state.selectedCategory);
+    }
+    if (state.selectedResPrice === 'free') {
+      resProducts = resProducts.filter(isFreeResource);
+    } else if (state.selectedResPrice === 'ticket') {
+      resProducts = resProducts.filter((p) => !isFreeResource(p));
+    }
+    if (state.resSearch) {
+      const q = state.resSearch.toLowerCase();
+      resProducts = resProducts.filter((p) =>
+        `${p.name} ${p.description} ${p.badge_label || ''} ${(p.frameworks || []).join(' ')}`.toLowerCase().includes(q)
+      );
+    }
+    resProducts = [...resProducts];
+    if (state.selectedResSort === 'oldest') {
+      resProducts.sort((a, b) => (a.created_at || a.id) - (b.created_at || b.id));
+    } else if (state.selectedResSort === 'name') {
+      resProducts.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    } else {
+      resProducts.sort((a, b) => (b.created_at || b.id) - (a.created_at || a.id));
+    }
 
-    const blocks = groupsToShow.map((g) => {
-      const items = resProducts.filter((p) => normalizeResourceGroup(p.category) === g.id);
-      if (!items.length && state.selectedCategory === 'all') return '';
-      const cardsHtml = items.length
-        ? items.map((p) => buildProductCard({ ...p, category: g.id }, { isResource: true })).join('')
-        : '<div class="panel" style="grid-column:1/-1;text-align:center"><p class="muted">Chưa có sản phẩm nào trong nhóm này.</p></div>';
-      return `
-        <div class="resource-group-block">
-          <div class="resource-group-head">
-            <h3>${esc(g.label)}</h3>
-            <span class="resource-group-sub">${esc(g.desc)}</span>
-          </div>
-          <div class="products-grid">${cardsHtml}</div>
-        </div>
-      `;
-    }).filter(Boolean);
-
-    resWrap.innerHTML = blocks.length
-      ? blocks.join('')
-      : '<div class="panel" style="text-align:center"><p class="muted">Chưa có Resource nào.</p></div>';
+    resGrid.innerHTML = resProducts.length
+      ? resProducts.map(buildResourceGridCard).join('')
+      : '<div class="panel" style="grid-column:1/-1;text-align:center;padding:36px 20px"><p class="muted">Chưa có Resource nào trong mục này. Admin / Dev vào tab <strong>Đăng Sản Phẩm</strong> để đăng Script, Map, Clothing, Decal, Vũ khí lên đây!</p></div>';
   }
 }
 
@@ -484,6 +548,7 @@ function fillProductForm(p) {
   $('#pfCategory').value = p.pricing_type === 'subscription' ? 'security' : normalizeResourceGroup(p.category);
   $('#pfPricingType').value = p.pricing_type === 'subscription' ? 'subscription' : 'resource';
   updatePricingTypeUI();
+  $('#pfBadgeLabel').value = p.badge_label || '';
   $('#pfSlug').value = p.slug || '';
   $('#pfSlug').disabled = true;
   $('#pfPriceMonth').value = p.price_month || '';
@@ -843,9 +908,33 @@ function bindEvents() {
     const btn = e.target.closest('[data-cat]');
     if (!btn) return;
     state.selectedCategory = btn.dataset.cat;
-    $$('#categoryPills .cat-pill').forEach((b) => b.classList.toggle('active', b === btn));
+    $$('#categoryPills .res-side-btn').forEach((b) => b.classList.toggle('active', b === btn));
     renderProducts();
   });
+
+  if ($('#resPricingList')) {
+    $('#resPricingList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-res-price]');
+      if (!btn) return;
+      state.selectedResPrice = btn.dataset.resPrice;
+      $$('#resPricingList .res-price-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      renderProducts();
+    });
+  }
+
+  if ($('#resSortSelect')) {
+    $('#resSortSelect').addEventListener('change', () => {
+      state.selectedResSort = $('#resSortSelect').value;
+      renderProducts();
+    });
+  }
+
+  if ($('#resSearchInput')) {
+    $('#resSearchInput').addEventListener('input', () => {
+      state.resSearch = $('#resSearchInput').value.trim();
+      renderProducts();
+    });
+  }
 
   $('#redeemForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -899,6 +988,7 @@ function bindEvents() {
       name: $('#pfName').value.trim(),
       category: $('#pfCategory').value,
       pricing_type: $('#pfPricingType').value,
+      badge_label: $('#pfBadgeLabel').value.trim(),
       slug: $('#pfSlug').value.trim(),
       price_month: $('#pfPriceMonth').value.trim(),
       price_year: $('#pfPriceYear').value.trim(),

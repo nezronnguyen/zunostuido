@@ -119,11 +119,12 @@ const productCols = db.prepare('PRAGMA table_info(products)').all().map((c) => c
 if (!productCols.includes('frameworks')) db.exec("ALTER TABLE products ADD COLUMN frameworks TEXT NOT NULL DEFAULT '[]'");
 if (!productCols.includes('image_url')) db.exec("ALTER TABLE products ADD COLUMN image_url TEXT NOT NULL DEFAULT ''");
 if (!productCols.includes('video_url')) db.exec("ALTER TABLE products ADD COLUMN video_url TEXT NOT NULL DEFAULT ''");
-if (!productCols.includes('category')) db.exec("ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT 'script'");
+if (!productCols.includes('category')) db.exec("ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT 'dev-script'");
+if (!productCols.includes('badge_label')) db.exec("ALTER TABLE products ADD COLUMN badge_label TEXT NOT NULL DEFAULT ''");
 if (!productCols.includes('pricing_type')) db.exec("ALTER TABLE products ADD COLUMN pricing_type TEXT NOT NULL DEFAULT 'resource'");
 if (!productCols.includes('created_at')) db.exec('ALTER TABLE products ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
 
-// Seed default ZUNO STORE products if missing
+// Seed only the 3 Security License Key products (Resources are posted by Admin/Dev)
 const DEFAULT_PRODUCTS = [
   {
     slug: 'zn-playpass',
@@ -161,90 +162,6 @@ const DEFAULT_PRODUCTS = [
     features: ['Mở khóa toàn bộ sản phẩm ZUNO', 'Hỗ trợ kỹ thuật ưu tiên 1-1', 'Global Ban Network dùng chung', 'Miễn phí mọi bản cập nhật'],
     frameworks: ['All Frameworks', 'Full API', 'Priority 1-1'],
   },
-  {
-    slug: 'dev-script-fivem',
-    name: 'Dev Script FiveM Theo Yêu Cầu',
-    category: 'dev-script',
-    pricing_type: 'resource',
-    description: 'Nhận code script FiveM độc quyền (Minigame, Nghề, UI NUI React/HTML, Hệ thống Gang/Event) tối ưu 0.00ms — bàn giao dùng luôn.',
-    price_month: '',
-    price_year: '',
-    price_lifetime: '',
-    features: ['Code chuẩn QBCore / QBox / ESX', 'UI đẹp, mượt, tối ưu resmon 0.00ms', 'Bàn giao kèm hướng dẫn cài đặt', 'Bảo hành fix bug miễn phí'],
-    frameworks: ['QBCore', 'QBox', 'ESX', 'Standalone'],
-  },
-  {
-    slug: 'dev-launcher-fivem',
-    name: 'Dev Launcher FiveM Riêng Thương Hiệu',
-    category: 'dev-launcher',
-    pricing_type: 'resource',
-    description: 'Thiết kế & lập trình Launcher FiveM riêng theo logo server: đăng nhập 1 click, auto-update, kiểm tra chống cheat và hiển thị tin tức trực tiếp.',
-    price_month: '',
-    price_year: '',
-    price_lifetime: '',
-    features: ['UI thiết kế riêng theo màu & logo server', 'Kết nối 1 click (Auto-Connect FiveM)', 'Tích hợp thông báo, Discord & trạng thái server', 'Hỗ trợ build bộ cài đặt Windows hoàn chỉnh'],
-    frameworks: ['Custom Launcher', 'Windows', 'Auto-Connect'],
-  },
-  {
-    slug: 'server-launcher-fivem',
-    name: 'Dev & Setup Server FiveM Trọn Gói',
-    category: 'dev-server',
-    pricing_type: 'resource',
-    description: 'Nhận dựng Server FiveM trọn gói từ A–Z (Full Source QBCore / ESX / QBox, tối ưu FPS, fix lỗi, bảo mật VPS & Database).',
-    price_month: '',
-    price_year: '',
-    price_lifetime: '',
-    features: ['Full Source sạch, tối ưu FPS & Resmon', 'Setup VPS, MariaDB/MySQL, txAdmin & Anti-DDoS', 'Cài sẵn PlayPass & Anticheat bảo vệ server', 'Hỗ trợ kỹ thuật vận hành 1-1'],
-    frameworks: ['FiveM Server', 'QBCore / ESX', 'VPS Setup'],
-  },
-  {
-    slug: 'design-map-mlo',
-    name: 'Design Map & Nội Thất MLO GTA 5',
-    category: 'des-map',
-    pricing_type: 'resource',
-    description: 'Thiết kế & chỉnh sửa Map, MLO (Khu trung tâm, Trụ sở Gang, Quán Cafe, Garage, Sân khấu Event) chuẩn ánh sáng, nhẹ FPS.',
-    price_month: '',
-    price_year: '',
-    price_lifetime: '',
-    features: ['Thiết kế & mod logo thương hiệu lên Map', 'Tối ưu dung lượng, không tụt FPS', 'Fix lỗi mất tường / collision / ánh sáng', 'Bàn giao file stream sẵn sàng chạy'],
-    frameworks: ['MLO', 'YMAP', 'FiveM Ready'],
-  },
-  {
-    slug: 'pack-clothing-custom',
-    name: 'Pack Clothing & Quần Áo Custom',
-    category: 'des-clothing',
-    pricing_type: 'resource',
-    description: 'Bán Pack Quần Áo FiveM tuyển chọn cập nhật trend liên tục và nhận thiết kế đồng phục Gang, Công An, Bác Sĩ, Áo nhóm có logo riêng.',
-    price_month: '',
-    price_year: '',
-    price_lifetime: '',
-    features: ['Pack quần áo Nam/Nữ đã nén nhẹ dung lượng', 'Thiết kế áo Gang / Uniform theo logo riêng', 'Không lỗi texture, không đè slot', 'Hỗ trợ gộp pack vào server'],
-    frameworks: ['EUP', 'MP Male/Female', 'Addon Pack'],
-  },
-  {
-    slug: 'decal-xe-livery',
-    name: 'Thiết Kế Decal & Livery Xe GTA 5',
-    category: 'decal',
-    pricing_type: 'resource',
-    description: 'Thiết kế Decal / Livery xe thể thao, xe Gang, xe Cảnh Sát, xe Cứu Thương, Itasha Anime độ phân giải cao sắc nét.',
-    price_month: '',
-    price_year: '',
-    price_lifetime: '',
-    features: ['Thiết kế độc quyền theo yêu cầu & logo', 'Độ phân giải 2K/4K sắc nét không vỡ hình', 'Gắn sẵn vào file YTD xe của bạn', 'Chỉnh sửa đến khi ưng ý'],
-    frameworks: ['Livery 4K', 'YTD Ready', 'Custom Vehicle'],
-  },
-  {
-    slug: 'vu-khi-gta5-custom',
-    name: 'Vũ Khí & Skin Súng GTA 5 Custom',
-    category: 'weapon',
-    pricing_type: 'resource',
-    description: 'Cung cấp & custom model súng, skin vũ khí phát sáng/chuyển màu, hiệu ứng đạn và gộp pack vũ khí chuẩn cho server FiveM.',
-    price_month: '',
-    price_year: '',
-    price_lifetime: '',
-    features: ['Skin vũ khí độc quyền, hiệu ứng đẹp', 'Tương thích ox_inventory / qb-inventory', 'Kèm icon inventory sắc nét', 'Tối ưu dung lượng stream'],
-    frameworks: ['Addon Weapon', 'ox_inventory', 'qb-inventory'],
-  },
 ];
 
 const insSeed = db.prepare(`
@@ -267,13 +184,9 @@ for (const item of DEFAULT_PRODUCTS) {
     seedTs
   );
 }
-// Ensure security products are marked subscription and upgrade default resource subcategories
+// Ensure security products are marked subscription and delete all old placeholder resource packages
 db.prepare("UPDATE products SET category = 'security', pricing_type = 'subscription' WHERE slug IN ('zn-playpass', 'zn-anticheat', 'zn-fullpack')").run();
-db.prepare("UPDATE products SET category = 'dev-script' WHERE slug = 'dev-script-fivem' AND category IN ('dev', 'script')").run();
-db.prepare("UPDATE products SET category = 'dev-server' WHERE slug = 'server-launcher-fivem' AND category IN ('dev', 'server')").run();
-db.prepare("UPDATE products SET category = 'des-map' WHERE slug = 'design-map-mlo' AND category IN ('des', 'map')").run();
-db.prepare("UPDATE products SET category = 'des-clothing' WHERE slug = 'pack-clothing-custom' AND category IN ('des', 'clothing')").run();
-db.prepare("UPDATE products SET pricing_type = 'resource', price_month = '', price_year = '', price_lifetime = '' WHERE slug IN ('dev-script-fivem', 'dev-launcher-fivem', 'server-launcher-fivem', 'design-map-mlo', 'pack-clothing-custom', 'decal-xe-livery', 'vu-khi-gta5-custom') AND price_lifetime LIKE 'Từ %'").run();
+db.prepare("DELETE FROM products WHERE slug IN ('dev-script-fivem', 'dev-launcher-fivem', 'server-launcher-fivem', 'design-map-mlo', 'pack-clothing-custom', 'decal-xe-livery', 'vu-khi-gta5-custom')").run();
 
 const teamCols = db.prepare('PRAGMA table_info(team_members)').all().map((c) => c.name);
 if (!teamCols.includes('discord_id')) db.exec("ALTER TABLE team_members ADD COLUMN discord_id TEXT NOT NULL DEFAULT ''");
@@ -355,7 +268,8 @@ function hydrateProduct(p) {
   if (!p) return null;
   return {
     ...p,
-    category: p.category || 'script',
+    category: p.category || 'dev-script',
+    badge_label: p.badge_label || '',
     pricing_type: p.pricing_type || (p.category === 'security' ? 'subscription' : 'resource'),
     features: parseJsonArray(p.features),
     frameworks: parseJsonArray(p.frameworks),
@@ -404,13 +318,14 @@ function createProduct(payload, actor = 'admin') {
     : String(payload.frameworks || '').split(',').map((s) => s.trim()).filter(Boolean);
   const imageUrl = String(payload.image_url || payload.imageUrl || '').trim();
   const videoUrl = String(payload.video_url || payload.videoUrl || '').trim();
-  const category = String(payload.category || 'script').trim() || 'script';
+  const category = String(payload.category || 'dev-script').trim() || 'dev-script';
+  const badgeLabel = String(payload.badge_label || payload.badgeLabel || '').trim().toUpperCase().slice(0, 24);
   const ts = nowUnix();
 
   const res = db.prepare(`
-    INSERT INTO products (slug, name, description, price_month, price_year, price_lifetime, features, frameworks, image_url, video_url, category, pricing_type, active, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-  `).run(slug, name, description, priceMonth, priceYear, priceLifetime, JSON.stringify(features), JSON.stringify(frameworks), imageUrl, videoUrl, category, pricingType, ts);
+    INSERT INTO products (slug, name, description, price_month, price_year, price_lifetime, features, frameworks, image_url, video_url, category, badge_label, pricing_type, active, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `).run(slug, name, description, priceMonth, priceYear, priceLifetime, JSON.stringify(features), JSON.stringify(frameworks), imageUrl, videoUrl, category, badgeLabel, pricingType, ts);
 
   const created = getProductById(res.lastInsertRowid);
   addAudit(actor, 'products.create', { id: created.id, slug: created.slug, name: created.name });
@@ -438,7 +353,10 @@ function updateProduct(id, payload, actor = 'admin') {
     : existing.frameworks;
   const imageUrl = payload.image_url !== undefined ? String(payload.image_url).trim() : (existing.image_url || '');
   const videoUrl = payload.video_url !== undefined ? String(payload.video_url).trim() : (existing.video_url || '');
-  const category = payload.category !== undefined ? (String(payload.category).trim() || 'script') : (existing.category || 'script');
+  const category = payload.category !== undefined ? (String(payload.category).trim() || 'dev-script') : (existing.category || 'dev-script');
+  const badgeLabel = payload.badge_label !== undefined
+    ? String(payload.badge_label || '').trim().toUpperCase().slice(0, 24)
+    : (existing.badge_label || '');
   const pricingType = payload.pricing_type !== undefined
     ? (payload.pricing_type === 'subscription' ? 'subscription' : 'resource')
     : (existing.pricing_type || 'resource');
@@ -447,9 +365,9 @@ function updateProduct(id, payload, actor = 'admin') {
   db.prepare(`
     UPDATE products
     SET name = ?, description = ?, price_month = ?, price_year = ?, price_lifetime = ?,
-        features = ?, frameworks = ?, image_url = ?, video_url = ?, category = ?, pricing_type = ?, active = ?
+        features = ?, frameworks = ?, image_url = ?, video_url = ?, category = ?, badge_label = ?, pricing_type = ?, active = ?
     WHERE id = ?
-  `).run(name, description, priceMonth, priceYear, priceLifetime, features, frameworks, imageUrl, videoUrl, category, pricingType, active, existing.id);
+  `).run(name, description, priceMonth, priceYear, priceLifetime, features, frameworks, imageUrl, videoUrl, category, badgeLabel, pricingType, active, existing.id);
 
   const updated = getProductById(existing.id);
   addAudit(actor, 'products.update', { id: updated.id, slug: updated.slug, name: updated.name });
