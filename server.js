@@ -38,6 +38,7 @@ const DISCORD_ROLE_CONFIG = [
 const ALL_TEAM_ROLE_IDS = new Set([DISCORD_TEAM_ROLE_ID, ...DISCORD_ROLE_CONFIG.map((r) => r.id)].filter(Boolean));
 const DISCORD_INVITE = (process.env.DISCORD_INVITE || 'https://discord.gg/Bfd8FbmWSB').trim();
 const DISCORD_TICKET_URL = (process.env.DISCORD_TICKET_URL || 'https://discord.com/channels/1577378059554791484/1577495515711414394').trim();
+const DISCORD_PING_ROLE_ID = (process.env.DISCORD_PING_ROLE_ID || '1577491854008524960').trim();
 const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')).trim();
 const INTERNAL_API_KEY = (process.env.INTERNAL_API_KEY || '').trim();
 const ADMIN_IDS = new Set(
@@ -334,8 +335,14 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
   const accentColor = isFree ? 0x22c55e : 0x0095ff;
   const dotEmoji = isFree ? '🟢' : '🔵';
 
+  const rolePing = DISCORD_PING_ROLE_ID ? `<@&${DISCORD_PING_ROLE_ID}>` : '';
+  const allowedMentions = DISCORD_PING_ROLE_ID
+    ? { roles: [DISCORD_PING_ROLE_ID], parse: ['users'] }
+    : { parse: ['users'] };
+
   const headerLines = [
     `## ZUNO STUDIO`,
+    ...(rolePing ? [`🔔 ${rolePing}`] : []),
     `${dotEmoji} **${product.name}**`,
   ];
   if (customNote && String(customNote).trim()) {
@@ -400,6 +407,7 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
 
   const v2Payload = {
     flags: 32768,
+    allowed_mentions: allowedMentions,
     components: [
       {
         type: 17,
@@ -517,11 +525,11 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
         };
 
         const primaryBotPayload = isPartnerServer
-          ? { embeds: [partnerEmbed], components: partnerButtons }
+          ? { content: rolePing || undefined, allowed_mentions: allowedMentions, embeds: [partnerEmbed], components: partnerButtons }
           : v2Payload;
         const fallbackBotPayload = isPartnerServer
-          ? { embeds: [partnerEmbed] }
-          : { embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] };
+          ? { content: rolePing || undefined, allowed_mentions: allowedMentions, embeds: [partnerEmbed] }
+          : { content: rolePing || undefined, allowed_mentions: allowedMentions, embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] };
         const threadTitle = String(product.name || 'ZUNO Resource').slice(0, 100);
 
         const sendForumPost = async () => {
@@ -581,11 +589,11 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
         const buildWh = (useV2, withThread) => {
           const obj = useV2
             ? (isPartnerServer
-              ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, embeds: [partnerEmbed], components: partnerButtons }
+              ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, content: rolePing || undefined, allowed_mentions: allowedMentions, embeds: [partnerEmbed], components: partnerButtons }
               : { username: 'ZUNO STUDIO', ...v2Payload })
             : (isPartnerServer
-              ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, embeds: [partnerEmbed] }
-              : { username: 'ZUNO STUDIO', embeds: [fallbackEmbed] });
+              ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, content: rolePing || undefined, allowed_mentions: allowedMentions, embeds: [partnerEmbed] }
+              : { username: 'ZUNO STUDIO', content: rolePing || undefined, allowed_mentions: allowedMentions, embeds: [fallbackEmbed] });
           if (withThread) obj.thread_name = threadTitle;
           return obj;
         };
