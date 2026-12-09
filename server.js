@@ -269,7 +269,7 @@ function isValidHttpUrl(str) {
 }
 
 async function postProductToDiscord(product, channels = [], customNote = '', customTarget = '', partnerMeta = {}, fallbackWebhooks = null) {
-  const savedWebhooks = store.getWebhookSettings();
+  const savedWebhooks = await store.getWebhookSettings();
   const webhooks = { ...(fallbackWebhooks && typeof fallbackWebhooks === 'object' ? fallbackWebhooks : {}) };
   for (const [k, v] of Object.entries(savedWebhooks)) {
     if (String(v || '').trim()) webhooks[k] = v;
@@ -611,14 +611,14 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
   return results;
 }
 
-function authorizeFiveMServer(req, body) {
+async function authorizeFiveMServer(req, body) {
   const headerKey = String(req.headers['x-api-key'] || '').trim();
   if (INTERNAL_API_KEY && headerKey && headerKey === INTERNAL_API_KEY) {
     return { ok: true, serverName: body.serverName || 'Internal Server' };
   }
   const licenseKey = String(body.licenseKey || req.headers['x-license-key'] || '').trim();
   if (!licenseKey) return { ok: false, error: 'Thiếu License Key xác thực.' };
-  const check = store.verifyLicenseKey({
+  const check = await store.verifyLicenseKey({
     keyCode: licenseKey,
     productSlug: body.product || null,
     serverIp: body.serverIp || getClientIp(req),
@@ -697,8 +697,8 @@ async function handleRequest(req, res) {
         avatar,
         role: ADMIN_IDS.has(String(dUser.id)) ? 'admin' : 'customer',
       };
-      store.upsertUser(user);
-      store.addAudit(`${user.username} (${user.id})`, 'auth.login', { role: user.role });
+      await store.upsertUser(user);
+      await store.addAudit(`${user.username} (${user.id})`, 'auth.login', { role: user.role });
       return sendRedirect(res, '/', [
         createSessionCookie(user),
         `zuno_oauth_state=; ${COOKIE_FLAGS}; Max-Age=0`,
@@ -718,11 +718,12 @@ async function handleRequest(req, res) {
         oauthConfigured: !!(DISCORD_CLIENT_ID && DISCORD_CLIENT_SECRET),
         redirectUri: `${BASE_URL}/auth/callback`,
         discordInvite: DISCORD_INVITE,
+        dbEngine: store.dbEngine || 'sqlite',
       });
     }
 
     if (method === 'GET' && pathname === '/api/products') {
-      return sendJson(res, 200, { ok: true, products: store.listProducts() });
+      return sendJson(res, 200, { ok: true, products: await store.listProducts() });
     }
 
     if (method === 'GET' && pathname === '/api/team') {
@@ -741,14 +742,14 @@ async function handleRequest(req, res) {
         teamRoleId: DISCORD_TEAM_ROLE_ID,
         discordConfigured: synced.configured,
         discordError: synced.error || null,
-        members: store.listTeamMembers(),
+        members: await store.listTeamMembers(),
       });
     }
 
     // FiveM Server Integration API (License Key & Global PlayPass Ban)
     if (method === 'POST' && pathname === '/api/v1/license/verify') {
       const body = await readJsonBody(req);
-      const result = store.verifyLicenseKey({
+      const result = await store.verifyLicenseKey({
         keyCode: body.licenseKey,
         productSlug: body.product,
         serverIp: body.serverIp || getClientIp(req),
@@ -759,17 +760,17 @@ async function handleRequest(req, res) {
 
     if (method === 'POST' && pathname === '/api/v1/bans/check') {
       const body = await readJsonBody(req);
-      const auth = authorizeFiveMServer(req, body);
+      const auth = await authorizeFiveMServer(req, body);
       if (!auth.ok) return sendJson(res, 403, { ok: false, error: auth.error });
-      const ban = store.checkGlobalBan({ license: body.license, discord: body.discord, steam: body.steam });
+      const ban = await store.checkGlobalBan({ license: body.license, discord: body.discord, steam: body.steam });
       return sendJson(res, 200, { ok: true, ...ban });
     }
 
     if (method === 'POST' && pathname === '/api/v1/bans/report') {
       const body = await readJsonBody(req);
-      const auth = authorizeFiveMServer(req, body);
+      const auth = await authorizeFiveMServer(req, body);
       if (!auth.ok) return sendJson(res, 403, { ok: false, error: auth.error });
-      const created = store.createGlobalBan({
+      const created = await store.createGlobalBan({
         playerName: body.playerName,
         licenseId: body.license,
         discordId: body.discord,
@@ -788,25 +789,25 @@ async function handleRequest(req, res) {
       const sess = getSession(req);
       if (!sess) return sendJson(res, 401, { ok: false, error: 'Bạn cần đăng nhập bằng Discord.' });
       if (method === 'GET' && pathname === '/api/my/keys') {
-        return sendJson(res, 200, { ok: true, keys: store.listUserKeys(sess.user.id) });
+        return sendJson(res, 200, { ok: true, keys: await store.listUserKeys(sess.user.id) });
       }
       if (method === 'POST' && pathname === '/api/my/redeem') {
         const body = await readJsonBody(req);
-        const r = store.redeemKeyForUser(body.keyCode, sess.user);
+        const r = await store.redeemKeyForUser(body.keyCode, sess.user);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
       if (method === 'POST' && pathname === '/api/my/reset-ip') {
         const body = await readJsonBody(req);
-        const r = store.resetKeyIpByCustomer(body.id, sess.user);
+        const r = await store.resetKeyIpByCustomer(body.id, sess.user);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
       if (method === 'POST' && pathname === '/api/my/server-name') {
         const body = await readJsonBody(req);
-        const r = store.updateKeyServerNameByCustomer(body.id, body.serverName, sess.user);
+        const r = await store.updateKeyServerNameByCustomer(body.id, body.serverName, sess.user);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
       if (method === 'GET' && pathname === '/api/my/bans') {
-        const r = store.listUserServerBans(sess.user.id, {
+        const r = await store.listUserServerBans(sess.user.id, {
           search: parsed.searchParams.get('search') || '',
           serverName: parsed.searchParams.get('server') || '',
         });
@@ -814,14 +815,14 @@ async function handleRequest(req, res) {
       }
       if (method === 'POST' && pathname === '/api/my/bans/create') {
         const body = await readJsonBody(req);
-        const myKeys = store.listUserKeys(sess.user.id).filter((k) => k.status === 'active');
+        const myKeys = (await store.listUserKeys(sess.user.id)).filter((k) => k.status === 'active');
         const chosenKey = myKeys.find((k) => k.key_code === body.licenseKey)
           || myKeys.find((k) => k.server_name && body.serverName && k.server_name.toLowerCase() === String(body.serverName).toLowerCase())
           || myKeys[0];
         if (!chosenKey) return sendJson(res, 403, { ok: false, error: 'Bạn cần có ít nhất 1 License Key đang hoạt động.' });
         const srvName = chosenKey.server_name || String(body.serverName || '').trim();
         if (!srvName) return sendJson(res, 400, { ok: false, error: 'Key của bạn chưa gắn Tên Server. Hãy đặt Tên Server trong mục Key của tôi trước.' });
-        const ban = store.createGlobalBan({
+        const ban = await store.createGlobalBan({
           playerName: body.playerName,
           licenseId: body.licenseId,
           discordId: body.discordId,
@@ -836,7 +837,7 @@ async function handleRequest(req, res) {
       }
       if (method === 'POST' && pathname === '/api/my/bans/unban') {
         const body = await readJsonBody(req);
-        const r = store.unbanByCustomer(body.id, sess.user);
+        const r = await store.unbanByCustomer(body.id, sess.user);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
     }
@@ -849,10 +850,10 @@ async function handleRequest(req, res) {
       }
       const actor = `${sess.user.username} (${sess.user.id})`;
       if (method === 'GET' && pathname === '/api/admin/overview') {
-        return sendJson(res, 200, { ok: true, ...store.getOverview() });
+        return sendJson(res, 200, { ok: true, ...(await store.getOverview()) });
       }
       if (method === 'GET' && pathname === '/api/admin/keys') {
-        const keys = store.listKeys({
+        const keys = await store.listKeys({
           search: parsed.searchParams.get('search') || '',
           plan: parsed.searchParams.get('plan') || '',
           status: parsed.searchParams.get('status') || '',
@@ -861,7 +862,7 @@ async function handleRequest(req, res) {
       }
       if (method === 'POST' && pathname === '/api/admin/keys/create') {
         const body = await readJsonBody(req);
-        const created = store.createLicenseKeys({
+        const created = await store.createLicenseKeys({
           productSlug: body.productSlug,
           plan: body.plan,
           count: body.count,
@@ -875,19 +876,22 @@ async function handleRequest(req, res) {
       }
       if (method === 'POST' && pathname === '/api/admin/keys/action') {
         const body = await readJsonBody(req);
-        const r = store.adminKeyAction(body.action, body, actor);
+        const r = await store.adminKeyAction(body.action, body, actor);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
       if (method === 'GET' && pathname === '/api/admin/bans') {
-        const bans = store.listGlobalBans(
-          parsed.searchParams.get('search') || '',
-          parsed.searchParams.get('server') || ''
-        );
-        return sendJson(res, 200, { ok: true, bans, servers: store.listAllServerNames() });
+        const [bans, servers] = await Promise.all([
+          store.listGlobalBans(
+            parsed.searchParams.get('search') || '',
+            parsed.searchParams.get('server') || ''
+          ),
+          store.listAllServerNames(),
+        ]);
+        return sendJson(res, 200, { ok: true, bans, servers });
       }
       if (method === 'POST' && pathname === '/api/admin/bans/create') {
         const body = await readJsonBody(req);
-        const ban = store.createGlobalBan({
+        const ban = await store.createGlobalBan({
           playerName: body.playerName,
           licenseId: body.licenseId,
           discordId: body.discordId,
@@ -902,19 +906,19 @@ async function handleRequest(req, res) {
       }
       if (method === 'POST' && pathname === '/api/admin/bans/unban') {
         const body = await readJsonBody(req);
-        const r = store.unbanGlobal(body.id, actor);
+        const r = await store.unbanGlobal(body.id, actor);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
       if (method === 'GET' && pathname === '/api/admin/products') {
-        return sendJson(res, 200, {
-          ok: true,
-          products: store.listProducts(true),
-          webhooks: store.getWebhookSettings(),
-        });
+        const [products, webhooks] = await Promise.all([
+          store.listProducts(true),
+          store.getWebhookSettings(),
+        ]);
+        return sendJson(res, 200, { ok: true, products, webhooks });
       }
       if (method === 'POST' && pathname === '/api/admin/products/create') {
         const body = await readJsonBody(req);
-        const product = store.createProduct(body, actor);
+        const product = await store.createProduct(body, actor);
         const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
         const targetChannel = String(body.discordTargetChannel || '').trim();
         const discordResults = (channels.length || targetChannel)
@@ -924,7 +928,7 @@ async function handleRequest(req, res) {
       }
       if (method === 'POST' && pathname === '/api/admin/products/update') {
         const body = await readJsonBody(req);
-        const product = store.updateProduct(body.id, body, actor);
+        const product = await store.updateProduct(body.id, body, actor);
         const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
         const targetChannel = String(body.discordTargetChannel || '').trim();
         const discordResults = (channels.length || targetChannel)
@@ -934,42 +938,42 @@ async function handleRequest(req, res) {
       }
       if (method === 'POST' && pathname === '/api/admin/products/delete') {
         const body = await readJsonBody(req);
-        const r = store.deleteProduct(body.id, actor);
+        const r = await store.deleteProduct(body.id, actor);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
       if (method === 'POST' && pathname === '/api/admin/products/repost') {
         const body = await readJsonBody(req);
-        const product = store.getProductById(body.id);
+        const product = await store.getProductById(body.id);
         if (!product) return sendJson(res, 404, { ok: false, error: 'Không tìm thấy sản phẩm.' });
         const channels = Array.isArray(body.discordChannels) && body.discordChannels.length
           ? body.discordChannels
           : ['auto_category'];
         const targetChannel = String(body.discordTargetChannel || '').trim();
         const discordResults = await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {}, body.fallbackWebhooks || null);
-        store.addAudit(actor, 'products.repost_discord', { id: product.id, channels, targetChannel, discordResults });
+        await store.addAudit(actor, 'products.repost_discord', { id: product.id, channels, targetChannel, discordResults });
         return sendJson(res, 200, { ok: true, discordResults });
       }
       if (method === 'POST' && pathname === '/api/admin/webhooks') {
         const body = await readJsonBody(req);
-        const webhooks = store.saveWebhookSettings(body, actor);
+        const webhooks = await store.saveWebhookSettings(body, actor);
         return sendJson(res, 200, { ok: true, webhooks });
       }
       if (method === 'GET' && pathname === '/api/admin/team') {
-        return sendJson(res, 200, { ok: true, members: store.listTeamMembers(true) });
+        return sendJson(res, 200, { ok: true, members: await store.listTeamMembers(true) });
       }
       if (method === 'POST' && pathname === '/api/admin/team/create') {
         const body = await readJsonBody(req);
-        const member = store.createTeamMember(body, actor);
+        const member = await store.createTeamMember(body, actor);
         return sendJson(res, 200, { ok: true, member });
       }
       if (method === 'POST' && pathname === '/api/admin/team/update') {
         const body = await readJsonBody(req);
-        const member = store.updateTeamMember(body.id, body, actor);
+        const member = await store.updateTeamMember(body.id, body, actor);
         return sendJson(res, 200, { ok: true, member });
       }
       if (method === 'POST' && pathname === '/api/admin/team/delete') {
         const body = await readJsonBody(req);
-        const r = store.deleteTeamMember(body.id, actor);
+        const r = await store.deleteTeamMember(body.id, actor);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
     }
