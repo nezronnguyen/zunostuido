@@ -23,7 +23,8 @@
 
       <nav class="nav-tabs" id="navTabs">
         <button class="nav-btn active" data-tab="store">Cửa hàng</button>
-        <button class="nav-btn" data-scroll="features-section">Tính năng</button>
+        <button class="nav-btn" data-scroll="resources-section">Resource</button>
+        <button class="nav-btn" data-scroll="features-section">Dịch vụ</button>
         <button class="nav-btn hidden" data-tab="my-keys" id="tabMyKeys">Key của tôi</button>
         <button class="nav-btn hidden" data-tab="admin-products" id="tabAdminProducts">Đăng Sản Phẩm</button>
         <button class="nav-btn hidden" data-tab="admin-keys" id="tabAdminKeys">Quản trị Key</button>
@@ -93,12 +94,12 @@
         </div>
       </div>
 
-      <!-- CATALOG -->
+      <!-- CATALOG: LICENSE KEYS (THÁNG / NĂM / LIFETIME) -->
       <div id="catalog-section" class="catalog-section">
         <div class="catalog-header">
           <div>
-            <div class="eyebrow">ZUNO STUDIO CATALOG</div>
-            <h2>Chọn Gói Bản Quyền Phù Hợp Server Của Bạn</h2>
+            <div class="eyebrow">LICENSE KEY • THÁNG / NĂM / LIFETIME</div>
+            <h2>Gói Bảo Mật PlayPass &amp; Anticheat</h2>
           </div>
 
           <div class="billing-toggle" id="billingToggle">
@@ -108,14 +109,22 @@
           </div>
         </div>
 
-        <div class="category-pills" id="categoryPills">
-          <button class="cat-pill active" data-cat="all">Tất cả sản phẩm</button>
-          <button class="cat-pill" data-cat="zn-playpass">PlayPass &amp; Queue</button>
-          <button class="cat-pill" data-cat="zn-anticheat">Anticheat V4</button>
-          <button class="cat-pill" data-cat="zn-fullpack">Trọn bộ Security Suite</button>
+        <div class="products-grid" id="productsGrid"></div>
+      </div>
+
+      <!-- RESOURCES: ONE-TIME PURCHASE (BÁN ĐỨT) -->
+      <div id="resources-section" class="catalog-section" style="margin-top: 56px;">
+        <div class="catalog-header">
+          <div>
+            <div class="eyebrow">ZUNO STUDIO RESOURCES • BÁN ĐỨT</div>
+            <h2>Mục Resource — Mua 1 Lần, Sở Hữu Luôn</h2>
+            <p class="muted">Dev Script, Setup Server &amp; Launcher, Design Map MLO, Pack Clothing, Decal Xe &amp; Vũ Khí GTA 5 — không thu phí theo tháng.</p>
+          </div>
         </div>
 
-        <div class="products-grid" id="productsGrid"></div>
+        <div class="category-pills" id="categoryPills"></div>
+
+        <div class="products-grid" id="resourcesGrid"></div>
       </div>
 
       <!-- BENTO FEATURES -->
@@ -245,20 +254,27 @@
             </select>
           </div>
           <div class="field">
+            <label>Hình thức bán *</label>
+            <select id="pfPricingType">
+              <option value="resource">📦 Mục Resource (Bán đứt / Mua 1 lần)</option>
+              <option value="subscription">🔑 Gói Key (Tháng / Năm / Lifetime)</option>
+            </select>
+          </div>
+          <div class="field">
             <label>Mã Slug (tự tạo nếu để trống)</label>
             <input type="text" id="pfSlug" placeholder="VD: pack-clothing-v2" />
           </div>
-          <div class="field">
+          <div class="field sub-price-field hidden" id="wrapPriceMonth">
             <label>Giá Tháng (30 ngày) *</label>
-            <input type="text" id="pfPriceMonth" placeholder="VD: 199.000đ" required />
+            <input type="text" id="pfPriceMonth" placeholder="VD: 49.000đ" />
           </div>
-          <div class="field">
+          <div class="field sub-price-field hidden" id="wrapPriceYear">
             <label>Giá Năm (365 ngày) *</label>
-            <input type="text" id="pfPriceYear" placeholder="VD: 1.890.000đ" required />
+            <input type="text" id="pfPriceYear" placeholder="VD: 450.000đ" />
           </div>
           <div class="field">
-            <label>Giá Lifetime (Vĩnh viễn) *</label>
-            <input type="text" id="pfPriceLifetime" placeholder="VD: 3.500.000đ" required />
+            <label id="labelPriceLifetime">Giá bán đứt (Mua 1 lần) *</label>
+            <input type="text" id="pfPriceLifetime" placeholder="VD: 150.000đ" required />
           </div>
           <div class="field">
             <label>Frameworks (ngăn cách bằng dấu phẩy)</label>
@@ -342,9 +358,8 @@
             <thead>
               <tr>
                 <th>Sản phẩm</th>
-                <th>Giá Tháng</th>
-                <th>Giá Năm</th>
-                <th>Lifetime</th>
+                <th>Mục</th>
+                <th>Bảng giá</th>
                 <th>Trạng thái</th>
                 <th>Thao tác</th>
               </tr>

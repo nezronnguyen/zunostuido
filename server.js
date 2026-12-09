@@ -179,11 +179,19 @@ async function postProductToDiscord(product, channels = [], customNote = '') {
       weapon: '🔫 Vũ Khí GTA 5',
     };
     const fields = [
-      { name: '📂 Danh mục', value: CATEGORY_NAMES[product.category] || 'Script & Dịch vụ FiveM', inline: false },
-      { name: '📅 Gói Tháng', value: `\`${product.price_month || 'Liên hệ'}\``, inline: true },
-      { name: '📆 Gói Năm', value: `\`${product.price_year || 'Liên hệ'}\``, inline: true },
-      { name: '♾️ Lifetime / Trọn gói', value: `\`${product.price_lifetime || 'Liên hệ'}\``, inline: true },
+      { name: '📂 Danh mục', value: CATEGORY_NAMES[product.category] || 'Resource & Dịch vụ FiveM', inline: false },
     ];
+    if (product.pricing_type === 'subscription') {
+      fields.push(
+        { name: '📅 Gói Tháng', value: `\`${product.price_month || 'Liên hệ'}\``, inline: true },
+        { name: '📆 Gói Năm', value: `\`${product.price_year || 'Liên hệ'}\``, inline: true },
+        { name: '♾️ Lifetime', value: `\`${product.price_lifetime || 'Liên hệ'}\``, inline: true }
+      );
+    } else {
+      fields.push(
+        { name: '💰 Giá bán đứt (Sở hữu luôn)', value: `\`${product.price_lifetime || 'Liên hệ'}\``, inline: true }
+      );
+    }
     if (product.frameworks && product.frameworks.length) {
       fields.push({ name: '⚙️ Tương thích', value: product.frameworks.join(' • '), inline: false });
     }
