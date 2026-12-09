@@ -2,7 +2,10 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const store = require('./db');
+const rawStore = require('./db');
+const store = (rawStore && typeof rawStore.upsertUser === 'function')
+  ? rawStore
+  : (rawStore && rawStore.default ? rawStore.default : rawStore);
 
 // Load .env cleanly without external dependencies
 function loadEnv() {
@@ -29,9 +32,9 @@ const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(32).toS
 const INTERNAL_API_KEY = (process.env.INTERNAL_API_KEY || '').trim();
 const ADMIN_IDS = new Set((process.env.ADMIN_DISCORD_IDS || '').split(/[,\s]+/).filter(Boolean));
 
-const Sessions = new Map();
-const OAuthStates = new Map();
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const IS_HTTPS = BASE_URL.startsWith('https://');
+const COOKIE_FLAGS = `HttpOnly; SameSite=Lax; Path=/${IS_HTTPS ? '; Secure' : ''}`;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -43,8 +46,27 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-function signSid(sid) {
-  return crypto.createHmac('sha256', SESSION_SECRET).update(sid).digest('hex');
+function signPayload(obj) {
+  const payload = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyPayload(token) {
+  if (!token || typeof token !== 'string') return null;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || (data.exp && data.exp < Date.now())) return null;
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 function parseCookies(req) {
@@ -59,26 +81,15 @@ function parseCookies(req) {
 
 function getSession(req) {
   const raw = parseCookies(req).zuno_store_session;
-  if (!raw) return null;
-  const dot = raw.indexOf('.');
-  if (dot <= 0) return null;
-  const sid = raw.slice(0, dot);
-  const sig = raw.slice(dot + 1);
-  const expected = signSid(sid);
-  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
-  const sess = Sessions.get(sid);
-  if (!sess || sess.expiresAt < Date.now()) {
-    Sessions.delete(sid);
-    return null;
-  }
-  return { sid, user: sess.user };
+  const data = verifyPayload(raw);
+  if (!data || !data.user) return null;
+  return { user: data.user };
 }
 
 function createSessionCookie(user) {
-  const sid = crypto.randomBytes(24).toString('hex');
   const ttlSec = 86400 * 7;
-  Sessions.set(sid, { user, expiresAt: Date.now() + ttlSec * 1000 });
-  return `zuno_store_session=${sid}.${signSid(sid)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${ttlSec}`;
+  const token = signPayload({ user, exp: Date.now() + ttlSec * 1000 });
+  return `zuno_store_session=${token}; ${COOKIE_FLAGS}; Max-Age=${ttlSec}`;
 }
 
 function sendJson(res, status, data, extraHeaders = {}) {
@@ -99,6 +110,12 @@ function sendRedirect(res, location, setCookie) {
 }
 
 function readJsonBody(req) {
+  if (req.body && typeof req.body === 'object') {
+    return Promise.resolve(req.body);
+  }
+  if (typeof req.body === 'string') {
+    try { return Promise.resolve(req.body ? JSON.parse(req.body) : {}); } catch { return Promise.reject(new Error('JSON không hợp lệ')); }
+  }
   return new Promise((resolve, reject) => {
     let data = '';
     req.on('data', (chunk) => {
@@ -148,7 +165,7 @@ function authorizeFiveMServer(req, body) {
   return { ok: true, license: check, serverName: body.serverName || check.boundIp || 'FiveM Server' };
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   try {
     const parsed = new URL(req.url || '/', BASE_URL);
     const pathname = parsed.pathname;
@@ -164,21 +181,19 @@ const server = http.createServer(async (req, res) => {
         ));
       }
       const state = crypto.randomBytes(16).toString('hex');
-      OAuthStates.set(state, Date.now() + 300000);
+      const stateToken = signPayload({ state, exp: Date.now() + 300000 });
       const redirectUri = `${BASE_URL}/auth/callback`;
       const url = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(DISCORD_CLIENT_ID)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify&state=${state}`;
-      return sendRedirect(res, url, `zuno_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=300`);
+      return sendRedirect(res, url, `zuno_oauth_state=${stateToken}; ${COOKIE_FLAGS}; Max-Age=300`);
     }
 
     if (method === 'GET' && pathname === '/auth/callback') {
       const code = parsed.searchParams.get('code');
       const state = parsed.searchParams.get('state');
-      const cookieState = parseCookies(req).zuno_oauth_state;
-      const exp = OAuthStates.get(state);
-      if (!code || !state || state !== cookieState || !exp || exp < Date.now()) {
+      const cookieData = verifyPayload(parseCookies(req).zuno_oauth_state);
+      if (!code || !state || !cookieData || cookieData.state !== state) {
         return sendHtml(res, 400, renderErrorHtml('Phiên đăng nhập hết hạn', 'Vui lòng thử đăng nhập Discord lại.'));
       }
-      OAuthStates.delete(state);
 
       const form = new URLSearchParams({
         client_id: DISCORD_CLIENT_ID,
@@ -215,13 +230,14 @@ const server = http.createServer(async (req, res) => {
       };
       store.upsertUser(user);
       store.addAudit(`${user.username} (${user.id})`, 'auth.login', { role: user.role });
-      return sendRedirect(res, '/', createSessionCookie(user));
+      return sendRedirect(res, '/', [
+        createSessionCookie(user),
+        `zuno_oauth_state=; ${COOKIE_FLAGS}; Max-Age=0`,
+      ]);
     }
 
     if (method === 'POST' && pathname === '/auth/logout') {
-      const sess = getSession(req);
-      if (sess) Sessions.delete(sess.sid);
-      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'zuno_store_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': `zuno_store_session=; ${COOKIE_FLAGS}; Max-Age=0` });
     }
 
     // Public endpoints
@@ -370,9 +386,14 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     sendJson(res, 500, { ok: false, error: err.message || 'Internal Server Error' });
   }
-});
+}
 
-server.listen(PORT, () => {
-  console.log(`[ZUNO STORE] Website đang chạy tại: ${BASE_URL}`);
-  console.log(`[ZUNO STORE] Discord OAuth2 Redirect URI: ${BASE_URL}/auth/callback`);
-});
+module.exports = handleRequest;
+
+if (!process.env.VERCEL && require.main === module) {
+  const server = http.createServer(handleRequest);
+  server.listen(PORT, () => {
+    console.log(`[ZUNO STORE] Website đang chạy tại: ${BASE_URL}`);
+    console.log(`[ZUNO STORE] Discord OAuth2 Redirect URI: ${BASE_URL}/auth/callback`);
+  });
+}

@@ -3,11 +3,17 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
-const dataDir = path.join(__dirname, 'data');
+const dataDir = process.env.VERCEL
+  ? path.join('/tmp', 'zuno-store-data')
+  : path.join(__dirname, 'data');
 fs.mkdirSync(dataDir, { recursive: true });
 
 const db = new DatabaseSync(path.join(dataDir, 'zuno_store.db'));
-db.exec('PRAGMA journal_mode = WAL;');
+try {
+  db.exec('PRAGMA journal_mode = WAL;');
+} catch {
+  // Ignore WAL pragma error on ephemeral filesystems
+}
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
