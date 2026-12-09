@@ -82,8 +82,17 @@ async function copyText(text) {
   }
 }
 
+function closeAllDropdowns() {
+  $$('.nav-dropdown.open').forEach((d) => d.classList.remove('open'));
+}
+
 function switchTab(tab) {
-  $$('.nav-btn[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  closeAllDropdowns();
+  $$('.nav-btn[data-tab], .nav-drop-item[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  const userTrig = $('#navUserDropdown .nav-drop-trigger');
+  const adminTrig = $('#navAdminDropdown .nav-drop-trigger');
+  if (userTrig) userTrig.classList.toggle('active', tab === 'my-keys' || tab === 'my-bans');
+  if (adminTrig) adminTrig.classList.toggle('active', tab.startsWith('admin-'));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${tab}`));
 
   if (tab === 'my-keys') loadMyKeys();
@@ -98,25 +107,31 @@ function switchTab(tab) {
   if (tab === 'admin-audit') loadAdminOverview();
 }
 
-const RESOURCE_CATEGORIES = [
-  { id: 'all', label: 'Tất cả Resource' },
-  { id: 'script', label: '💻 Dev Script' },
-  { id: 'server', label: '🖥️ Server & Launcher' },
-  { id: 'map', label: '🗺️ Design Map / MLO' },
-  { id: 'clothing', label: '👕 Quần Áo & Pack' },
-  { id: 'vehicle', label: '🚗 Decal Xe' },
-  { id: 'weapon', label: '🔫 Vũ Khí GTA 5' },
+const RESOURCE_GROUPS = [
+  { id: 'all', label: 'Tất cả Resource', desc: '' },
+  { id: 'dev', label: '💻 DEV', desc: 'Dev Script FiveM • Setup Server • Bán Launcher' },
+  { id: 'des', label: '🎨 DES', desc: 'Design Map / MLO • Quần Áo & Pack Clothing' },
+  { id: 'decal', label: '🚗 Decal', desc: 'Thiết kế Decal Xe • Livery 2K/4K' },
+  { id: 'weapon', label: '🔫 Vũ Khí', desc: 'Vũ Khí GTA 5 • Skin Súng Custom' },
 ];
 
 const CATEGORY_LABELS = {
   security: '🛡️ Bảo mật & PlayPass',
-  ...Object.fromEntries(RESOURCE_CATEGORIES.map((c) => [c.id, c.label])),
+  ...Object.fromEntries(RESOURCE_GROUPS.map((c) => [c.id, c.label])),
 };
+
+function normalizeResourceGroup(cat) {
+  if (cat === 'script' || cat === 'server' || cat === 'dev') return 'dev';
+  if (cat === 'map' || cat === 'clothing' || cat === 'des') return 'des';
+  if (cat === 'vehicle' || cat === 'decal') return 'decal';
+  if (cat === 'weapon') return 'weapon';
+  return 'dev';
+}
 
 function renderCategoryPills() {
   const wrap = $('#categoryPills');
   if (!wrap) return;
-  wrap.innerHTML = RESOURCE_CATEGORIES.map((c) => (
+  wrap.innerHTML = RESOURCE_GROUPS.map((c) => (
     `<button class="cat-pill ${state.selectedCategory === c.id ? 'active' : ''}" data-cat="${esc(c.id)}">${esc(c.label)}</button>`
   )).join('');
 }
@@ -178,15 +193,12 @@ function buildProductCard(p, { isResource = false, plan = 'monthly', cycleText =
 
 function renderProducts() {
   const keyGrid = $('#productsGrid');
-  const resGrid = $('#resourcesGrid');
+  const resWrap = $('#resourcesGroupsWrap');
   const plan = state.selectedPlan;
   const cycleText = plan === 'lifetime' ? '/ vĩnh viễn' : plan === 'yearly' ? '/ năm (365 ngày)' : '/ tháng (30 ngày)';
 
   const subProducts = state.products.filter((p) => p.pricing_type === 'subscription');
   const resProducts = state.products.filter((p) => p.pricing_type !== 'subscription');
-  const filteredRes = state.selectedCategory === 'all'
-    ? resProducts
-    : resProducts.filter((p) => (p.category || 'script') === state.selectedCategory);
 
   if (keyGrid) {
     keyGrid.innerHTML = subProducts.length
@@ -194,10 +206,31 @@ function renderProducts() {
       : '<div class="panel" style="grid-column:1/-1;text-align:center"><p class="muted">Chưa có gói License Key nào.</p></div>';
   }
 
-  if (resGrid) {
-    resGrid.innerHTML = filteredRes.length
-      ? filteredRes.map((p) => buildProductCard(p, { isResource: true })).join('')
-      : '<div class="panel" style="grid-column:1/-1;text-align:center"><p class="muted">Chưa có Resource nào trong danh mục này.</p></div>';
+  if (resWrap) {
+    const groupsToShow = state.selectedCategory === 'all'
+      ? RESOURCE_GROUPS.filter((g) => g.id !== 'all')
+      : RESOURCE_GROUPS.filter((g) => g.id === state.selectedCategory);
+
+    const blocks = groupsToShow.map((g) => {
+      const items = resProducts.filter((p) => normalizeResourceGroup(p.category) === g.id);
+      if (!items.length && state.selectedCategory === 'all') return '';
+      const cardsHtml = items.length
+        ? items.map((p) => buildProductCard({ ...p, category: g.id }, { isResource: true })).join('')
+        : '<div class="panel" style="grid-column:1/-1;text-align:center"><p class="muted">Chưa có sản phẩm nào trong nhóm này.</p></div>';
+      return `
+        <div class="resource-group-block">
+          <div class="resource-group-head">
+            <h3>${esc(g.label)}</h3>
+            <span class="resource-group-sub">${esc(g.desc)}</span>
+          </div>
+          <div class="products-grid">${cardsHtml}</div>
+        </div>
+      `;
+    }).filter(Boolean);
+
+    resWrap.innerHTML = blocks.length
+      ? blocks.join('')
+      : '<div class="panel" style="text-align:center"><p class="muted">Chưa có Resource nào.</p></div>';
   }
 }
 
@@ -237,8 +270,7 @@ async function loadMe() {
       location.reload();
     });
 
-    $('#tabMyKeys').classList.remove('hidden');
-    $('#tabMyBans').classList.remove('hidden');
+    $('#navUserDropdown').classList.remove('hidden');
     $('#heroLoginBtn').textContent = isAdmin ? 'Vào trang Quản trị Key' : 'Mở trang Key của tôi';
     $('#heroLoginBtn').href = '#';
     $('#heroLoginBtn').onclick = (e) => {
@@ -247,11 +279,7 @@ async function loadMe() {
     };
 
     if (isAdmin) {
-      $('#tabAdminProducts').classList.remove('hidden');
-      $('#tabAdminTeam').classList.remove('hidden');
-      $('#tabAdminKeys').classList.remove('hidden');
-      $('#tabAdminBans').classList.remove('hidden');
-      $('#tabAdminAudit').classList.remove('hidden');
+      $('#navAdminDropdown').classList.remove('hidden');
     }
   }
 }
@@ -418,7 +446,7 @@ function resetProductForm() {
 function fillProductForm(p) {
   $('#pfId').value = String(p.id);
   $('#pfName').value = p.name || '';
-  $('#pfCategory').value = p.category || 'script';
+  $('#pfCategory').value = p.pricing_type === 'subscription' ? 'security' : normalizeResourceGroup(p.category);
   $('#pfPricingType').value = p.pricing_type === 'subscription' ? 'subscription' : 'resource';
   updatePricingTypeUI();
   $('#pfSlug').value = p.slug || '';
@@ -730,6 +758,21 @@ async function loadAdminBans() {
 function bindEvents() {
   $$('[data-tab]').forEach((el) => {
     el.addEventListener('click', () => switchTab(el.dataset.tab));
+  });
+
+  $$('[data-dropdown]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wrap = document.getElementById(btn.dataset.dropdown);
+      if (!wrap) return;
+      const wasOpen = wrap.classList.contains('open');
+      closeAllDropdowns();
+      if (!wasOpen) wrap.classList.add('open');
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.nav-dropdown')) closeAllDropdowns();
   });
 
   $$('[data-scroll]').forEach((el) => {

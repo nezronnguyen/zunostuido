@@ -23,16 +23,55 @@
 
       <nav class="nav-tabs" id="navTabs">
         <button class="nav-btn active" data-tab="store">Cửa hàng</button>
-        <button class="nav-btn" data-scroll="resources-section">Resource</button>
+        <button class="nav-btn" data-tab="resources">Resource</button>
         <button class="nav-btn" data-scroll="team-section">Team</button>
         <button class="nav-btn" data-scroll="features-section">Dịch vụ</button>
-        <button class="nav-btn hidden" data-tab="my-keys" id="tabMyKeys">Key của tôi</button>
-        <button class="nav-btn hidden" data-tab="my-bans" id="tabMyBans">Ban Server</button>
-        <button class="nav-btn hidden" data-tab="admin-products" id="tabAdminProducts">Đăng Sản Phẩm</button>
-        <button class="nav-btn hidden" data-tab="admin-team" id="tabAdminTeam">Đội ngũ Team</button>
-        <button class="nav-btn hidden" data-tab="admin-keys" id="tabAdminKeys">Quản trị Key</button>
-        <button class="nav-btn hidden" data-tab="admin-bans" id="tabAdminBans">Ban Tổng</button>
-        <button class="nav-btn hidden" data-tab="admin-audit" id="tabAdminAudit">Nhật ký</button>
+
+        <div class="nav-dropdown hidden" id="navUserDropdown">
+          <button type="button" class="nav-btn nav-drop-trigger" data-dropdown="navUserDropdown">
+            <span>Tài khoản</span>
+            <span class="caret">▾</span>
+          </button>
+          <div class="nav-drop-menu">
+            <button class="nav-drop-item" data-tab="my-keys" id="tabMyKeys">
+              <span class="drop-ico">🔑</span>
+              <span><strong>Key của tôi</strong><small>Kích hoạt &amp; Reset IP</small></span>
+            </button>
+            <button class="nav-drop-item" data-tab="my-bans" id="tabMyBans">
+              <span class="drop-ico">🛡️</span>
+              <span><strong>Ban Server</strong><small>Danh sách ban theo tên Server</small></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="nav-dropdown hidden" id="navAdminDropdown">
+          <button type="button" class="nav-btn nav-drop-trigger nav-admin-trigger" data-dropdown="navAdminDropdown">
+            <span>⚡ Quản trị</span>
+            <span class="caret">▾</span>
+          </button>
+          <div class="nav-drop-menu">
+            <button class="nav-drop-item" data-tab="admin-keys" id="tabAdminKeys">
+              <span class="drop-ico">🔑</span>
+              <span><strong>Quản trị Key</strong><small>Tạo, gia hạn &amp; thu hồi Key</small></span>
+            </button>
+            <button class="nav-drop-item" data-tab="admin-bans" id="tabAdminBans">
+              <span class="drop-ico">🚫</span>
+              <span><strong>Ban Tổng</strong><small>Global PlayPass &amp; Anticheat</small></span>
+            </button>
+            <button class="nav-drop-item" data-tab="admin-products" id="tabAdminProducts">
+              <span class="drop-ico">📦</span>
+              <span><strong>Đăng Sản Phẩm</strong><small>Cửa hàng &amp; tự đăng Discord</small></span>
+            </button>
+            <button class="nav-drop-item" data-tab="admin-team" id="tabAdminTeam">
+              <span class="drop-ico">👥</span>
+              <span><strong>Đội ngũ Team</strong><small>Đồng bộ Role &amp; thành viên</small></span>
+            </button>
+            <button class="nav-drop-item" data-tab="admin-audit" id="tabAdminAudit">
+              <span class="drop-ico">📜</span>
+              <span><strong>Nhật ký</strong><small>Lịch sử thao tác hệ thống</small></span>
+            </button>
+          </div>
+        </div>
       </nav>
 
       <div class="auth-area" id="authArea">
@@ -115,21 +154,6 @@
         <div class="products-grid" id="productsGrid"></div>
       </div>
 
-      <!-- RESOURCES: ONE-TIME PURCHASE (BÁN ĐỨT) -->
-      <div id="resources-section" class="catalog-section" style="margin-top: 56px;">
-        <div class="catalog-header">
-          <div>
-            <div class="eyebrow">ZUNO STUDIO RESOURCES • BÁN ĐỨT</div>
-            <h2>Mục Resource — Mua 1 Lần, Sở Hữu Luôn</h2>
-            <p class="muted">Dev Script, Setup Server &amp; Launcher, Design Map MLO, Pack Clothing, Decal Xe &amp; Vũ Khí GTA 5 — không thu phí theo tháng.</p>
-          </div>
-        </div>
-
-        <div class="category-pills" id="categoryPills"></div>
-
-        <div class="products-grid" id="resourcesGrid"></div>
-      </div>
-
       <!-- BENTO FEATURES -->
       <div id="features-section" class="bento-section">
         <div class="section-center">
@@ -191,6 +215,21 @@
           <a href="https://discord.gg/Bfd8FbmWSB" target="_blank" rel="noopener" class="btn btn-primary" id="communityDiscordBtn">Tham gia Discord ngay</a>
         </div>
       </div>
+    </section>
+
+    <!-- RESOURCES MAIN SECTION (NHÓM LỚN: RESOURCE -> NHÓM NHỎ: DEV, DES, DECAL, VŨ KHÍ) -->
+    <section id="view-resources" class="view">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">ZUNO STUDIO • RESOURCE</div>
+          <h2>Kho Resource &amp; Dịch Vụ Custom</h2>
+          <p class="muted">Chọn nhóm nhỏ bên dưới (**DEV**, **DES**, **Decal**, **Vũ Khí**) rồi bấm **Tạo Ticket Discord** để đặt hàng / báo giá.</p>
+        </div>
+      </div>
+
+      <div class="category-pills" id="categoryPills"></div>
+
+      <div id="resourcesGroupsWrap"></div>
     </section>
 
     <!-- CUSTOMER MY KEYS -->
@@ -337,15 +376,13 @@
             <input type="text" id="pfName" placeholder="VD: Pack Clothing Nam/Nữ V2, Decal Xe Gang..." required />
           </div>
           <div class="field">
-            <label>Danh mục *</label>
+            <label>Nhóm / Danh mục *</label>
             <select id="pfCategory">
-              <option value="script">💻 Dev Script FiveM</option>
-              <option value="server">🖥️ Setup Server &amp; Launcher</option>
-              <option value="map">🗺️ Design Map / MLO</option>
-              <option value="clothing">👕 Quần Áo &amp; Pack Clothing</option>
-              <option value="vehicle">🚗 Decal Xe / Livery</option>
-              <option value="weapon">🔫 Vũ Khí GTA 5</option>
-              <option value="security">🛡️ Bảo mật &amp; PlayPass</option>
+              <option value="dev">💻 Resource → DEV (Script • Server • Launcher)</option>
+              <option value="des">🎨 Resource → DES (Map MLO • Quần Áo • Pack)</option>
+              <option value="decal">🚗 Resource → Decal (Decal Xe • Livery)</option>
+              <option value="weapon">🔫 Resource → Vũ Khí (Vũ Khí GTA 5)</option>
+              <option value="security">🛡️ Cửa hàng → Bảo mật &amp; PlayPass (Gói Key)</option>
             </select>
           </div>
           <div class="field">
