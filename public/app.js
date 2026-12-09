@@ -93,14 +93,11 @@ function closeAllDropdowns() {
 function switchTab(tab) {
   closeAllDropdowns();
   $$('.nav-btn[data-tab], .nav-drop-item[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-  const userTrig = $('#navUserDropdown .nav-drop-trigger');
   const adminTrig = $('#navAdminDropdown .nav-drop-trigger');
-  if (userTrig) userTrig.classList.toggle('active', tab === 'my-keys' || tab === 'my-bans');
   if (adminTrig) adminTrig.classList.toggle('active', tab.startsWith('admin-'));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${tab}`));
 
   if (tab === 'my-keys') loadMyKeys();
-  if (tab === 'my-bans') loadMyBans();
   if (tab === 'admin-products') loadAdminProducts();
   if (tab === 'admin-team') loadAdminTeam();
   if (tab === 'admin-keys') {
@@ -459,7 +456,7 @@ async function loadMe() {
       location.reload();
     });
 
-    $('#navUserDropdown').classList.remove('hidden');
+    $('#tabMyKeys').classList.remove('hidden');
     $('#heroLoginBtn').textContent = isAdmin ? 'Vào trang Quản trị Key' : 'Mở trang Key của tôi';
     $('#heroLoginBtn').href = '#';
     $('#heroLoginBtn').onclick = (e) => {
@@ -1231,29 +1228,6 @@ function bindEvents() {
     }
   });
 
-  $('#myCreateBanForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      await api('/api/my/bans/create', {
-        method: 'POST',
-        body: JSON.stringify({
-          licenseKey: $('#mcbKeySelect').value,
-          playerName: $('#mcbName').value.trim(),
-          licenseId: $('#mcbLicense').value.trim(),
-          discordId: $('#mcbDiscord').value.trim(),
-          steamId: $('#mcbSteam').value.trim(),
-          durationMinutes: Number($('#mcbDuration').value || 0),
-          reason: $('#mcbReason').value.trim(),
-        }),
-      });
-      $('#myCreateBanForm').reset();
-      toast('Đã tạo lệnh Ban cho Server của bạn!');
-      loadMyBans();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  });
-
   document.body.addEventListener('click', async (e) => {
     const openResEl = e.target.closest('[data-open-resource]');
     if (openResEl) {
@@ -1451,11 +1425,8 @@ function bindEvents() {
   $('#keyFilterStatus').addEventListener('change', loadAdminKeys);
   $('#banSearch').addEventListener('input', loadAdminBans);
   $('#banServerFilter').addEventListener('change', loadAdminBans);
-  $('#myBanSearch').addEventListener('input', loadMyBans);
-  $('#myBanServerFilter').addEventListener('change', loadMyBans);
 
   $('#refreshMyKeysBtn').addEventListener('click', loadMyKeys);
-  $('#refreshMyBansBtn').addEventListener('click', loadMyBans);
   $('#refreshAdminBtn').addEventListener('click', () => { loadAdminOverview(); loadAdminKeys(); });
   $('#refreshBansBtn').addEventListener('click', loadAdminBans);
   $('#refreshAuditBtn').addEventListener('click', loadAdminOverview);

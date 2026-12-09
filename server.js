@@ -833,40 +833,6 @@ async function handleRequest(req, res) {
         const r = await store.updateKeyServerNameByCustomer(body.id, body.serverName, sess.user);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
-      if (method === 'GET' && pathname === '/api/my/bans') {
-        const r = await store.listUserServerBans(sess.user.id, {
-          search: parsed.searchParams.get('search') || '',
-          serverName: parsed.searchParams.get('server') || '',
-        });
-        return sendJson(res, 200, { ok: true, ...r });
-      }
-      if (method === 'POST' && pathname === '/api/my/bans/create') {
-        const body = await readJsonBody(req);
-        const myKeys = (await store.listUserKeys(sess.user.id)).filter((k) => k.status === 'active');
-        const chosenKey = myKeys.find((k) => k.key_code === body.licenseKey)
-          || myKeys.find((k) => k.server_name && body.serverName && k.server_name.toLowerCase() === String(body.serverName).toLowerCase())
-          || myKeys[0];
-        if (!chosenKey) return sendJson(res, 403, { ok: false, error: 'Bạn cần có ít nhất 1 License Key đang hoạt động.' });
-        const srvName = chosenKey.server_name || String(body.serverName || '').trim();
-        if (!srvName) return sendJson(res, 400, { ok: false, error: 'Key của bạn chưa gắn Tên Server. Hãy đặt Tên Server trong mục Key của tôi trước.' });
-        const ban = await store.createGlobalBan({
-          playerName: body.playerName,
-          licenseId: body.licenseId,
-          discordId: body.discordId,
-          steamId: body.steamId,
-          reason: body.reason,
-          durationMinutes: body.durationMinutes,
-          bannedBy: `${sess.user.username} (${srvName})`,
-          sourceServer: srvName,
-          licenseKey: chosenKey.key_code,
-        });
-        return sendJson(res, 200, { ok: true, ban });
-      }
-      if (method === 'POST' && pathname === '/api/my/bans/unban') {
-        const body = await readJsonBody(req);
-        const r = await store.unbanByCustomer(body.id, sess.user);
-        return sendJson(res, r.ok ? 200 : 400, r);
-      }
     }
 
     // Admin endpoints
