@@ -1490,6 +1490,16 @@ function bindEvents() {
 async function init() {
   bindEvents();
   await Promise.all([loadMe(), loadProducts(), loadTeam()]);
+  const resParam = new URLSearchParams(location.search).get('resource');
+  if (resParam) {
+    const target = state.products.find(
+      (p) => String(p.slug) === resParam || String(p.id) === resParam
+    );
+    if (target) {
+      if (target.pricing_type !== 'subscription') switchTab('resources');
+      openResourceDetailModal(target.id);
+    }
+  }
 }
 
 init();

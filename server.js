@@ -359,23 +359,25 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
   }
   headerLines.push(`⚡ ${metaBits.join(' • ')}`);
 
-  // Action Row Link Buttons (matching the screenshot: Website/Price + Video Demo + Discord)
+  const resourceWebUrl = `${BASE_URL}/?resource=${encodeURIComponent(product.slug || product.id)}`;
+
+  // Action Row Link Buttons (matching the screenshot: Website/Price + Watch Demo on Website + Discord Ticket)
   const linkButtons = [
     {
       type: 2,
       style: 5,
-      label: isFree ? 'Download • Free' : `Mua ngay • ${priceBtnSuffix}`.slice(0, 80),
-      emoji: { name: isFree ? '📥' : '🛒' },
-      url: BASE_URL,
+      label: isFree ? 'Xem trên Website • Free' : `Mua ngay • ${priceBtnSuffix}`.slice(0, 80),
+      emoji: { name: isFree ? '🌐' : '🛒' },
+      url: resourceWebUrl,
     },
   ];
   if (product.video_url && isValidHttpUrl(product.video_url)) {
     linkButtons.push({
       type: 2,
       style: 5,
-      label: 'Video Demo',
+      label: 'Xem Demo',
       emoji: { name: '▶️' },
-      url: product.video_url,
+      url: resourceWebUrl,
     });
   }
   const ticketTargetUrl = isValidHttpUrl(DISCORD_TICKET_URL) ? DISCORD_TICKET_URL : DISCORD_INVITE;
@@ -418,16 +420,16 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
   };
 
   // Clean fallback Embed (for standard user-created Webhooks that don't allow Components V2)
-  const fallbackLinks = [`[🛒 ${isFree ? 'Download • Free' : `Mua ngay • ${priceBtnSuffix}`}](${BASE_URL})`];
+  const fallbackLinks = [`[🛒 ${isFree ? 'Xem trên Website • Free' : `Mua ngay • ${priceBtnSuffix}`}](${resourceWebUrl})`];
   if (product.video_url && isValidHttpUrl(product.video_url)) {
-    fallbackLinks.push(`[▶️ Video Demo](${product.video_url})`);
+    fallbackLinks.push(`[▶️ Xem Demo trên Website](${resourceWebUrl})`);
   }
   if (ticketTargetUrl && isValidHttpUrl(ticketTargetUrl)) {
     fallbackLinks.push(`[🎫 Discord Ticket](${ticketTargetUrl})`);
   }
   const fallbackEmbed = {
     title: `ZUNO STUDIO`,
-    url: BASE_URL,
+    url: resourceWebUrl,
     description: `${headerLines.slice(1).join('\n')}\n\n${fallbackLinks.join('  •  ')}`.slice(0, 4000),
     color: accentColor,
     footer: { text: '☑️ ZUNO STUDIO • Official FiveM Store' },
