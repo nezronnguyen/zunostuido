@@ -24,9 +24,11 @@
       <nav class="nav-tabs" id="navTabs">
         <button class="nav-btn active" data-tab="store">Cửa hàng</button>
         <button class="nav-btn" data-scroll="resources-section">Resource</button>
+        <button class="nav-btn" data-scroll="team-section">Team</button>
         <button class="nav-btn" data-scroll="features-section">Dịch vụ</button>
         <button class="nav-btn hidden" data-tab="my-keys" id="tabMyKeys">Key của tôi</button>
         <button class="nav-btn hidden" data-tab="admin-products" id="tabAdminProducts">Đăng Sản Phẩm</button>
+        <button class="nav-btn hidden" data-tab="admin-team" id="tabAdminTeam">Đội ngũ Team</button>
         <button class="nav-btn hidden" data-tab="admin-keys" id="tabAdminKeys">Quản trị Key</button>
         <button class="nav-btn hidden" data-tab="admin-bans" id="tabAdminBans">Ban Tổng</button>
         <button class="nav-btn hidden" data-tab="admin-audit" id="tabAdminAudit">Nhật ký</button>
@@ -161,6 +163,19 @@
         </div>
       </div>
 
+      <!-- TEAM MARQUEE SECTION -->
+      <div id="team-section" class="team-section">
+        <div class="section-center">
+          <div class="eyebrow">ZUNO STUDIO TEAM</div>
+          <h2>Đội Ngũ Thành Viên &amp; Chuyên Môn Theo Role</h2>
+          <p class="muted">Đội ngũ Dev Script, Setup Server, Design Map MLO, Clothing, Decal Xe &amp; Vũ Khí GTA 5 luôn sẵn sàng hỗ trợ qua Discord Ticket.</p>
+        </div>
+
+        <div class="team-marquee">
+          <div class="team-track" id="teamMarqueeTrack"></div>
+        </div>
+      </div>
+
       <!-- DISCORD COMMUNITY CTA -->
       <div class="community-banner">
         <div class="community-left">
@@ -273,8 +288,8 @@
             <input type="text" id="pfPriceYear" placeholder="VD: 450.000đ" />
           </div>
           <div class="field">
-            <label id="labelPriceLifetime">Giá bán đứt (Mua 1 lần) *</label>
-            <input type="text" id="pfPriceLifetime" placeholder="VD: 150.000đ" required />
+            <label id="labelPriceLifetime">Giá bán đứt (để trống = Tạo Ticket)</label>
+            <input type="text" id="pfPriceLifetime" placeholder="Để trống nếu báo giá qua Ticket" />
           </div>
           <div class="field">
             <label>Frameworks (ngăn cách bằng dấu phẩy)</label>
@@ -365,6 +380,84 @@
               </tr>
             </thead>
             <tbody id="adminProductsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN TEAM MEMBERS -->
+    <section id="view-admin-team" class="view">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">TEAM ROSTER</div>
+          <h2>Quản Lý Thành Viên Team (Set Theo Role)</h2>
+          <p class="muted">Thêm hoặc chỉnh sửa thành viên, gắn Role &amp; màu Role — tự động hiển thị trên thanh chạy ngang ngoài trang chủ.</p>
+        </div>
+        <button class="btn btn-sm btn-outline" id="refreshTeamAdminBtn">Làm mới</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head wrap-gap">
+          <div class="panel-title" id="teamFormTitle">Thêm Thành Viên Team Mới</div>
+          <button type="button" class="btn btn-xs btn-outline hidden" id="cancelEditTeamBtn">Hủy chỉnh sửa</button>
+        </div>
+        <form id="teamForm" class="form-grid">
+          <input type="hidden" id="tfId" value="" />
+          <div class="field">
+            <label>Tên / Nickname *</label>
+            <input type="text" id="tfName" placeholder="VD: Nezron" required />
+          </div>
+          <div class="field">
+            <label>Role / Chức vụ *</label>
+            <input type="text" id="tfRole" placeholder="VD: Founder • Lead Dev" required />
+          </div>
+          <div class="field">
+            <label>Màu Role</label>
+            <select id="tfRoleColor">
+              <option value="gold">🟡 Vàng Gold (Founder / Owner)</option>
+              <option value="sky">🔵 Xanh Electric (Dev Script / Server)</option>
+              <option value="green">🟢 Xanh Lá (Map / MLO Designer)</option>
+              <option value="purple">🟣 Tím Neon (Clothing / Pack)</option>
+              <option value="pink">🩷 Hồng (Decal Xe / Livery)</option>
+              <option value="red">🔴 Đỏ (Vũ Khí / Security)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Chuyên môn / Mô tả ngắn</label>
+            <input type="text" id="tfSpecialty" placeholder="VD: Dev Script • Server • Launcher" />
+          </div>
+          <div class="field">
+            <label>Link Avatar (tùy chọn)</label>
+            <input type="url" id="tfAvatar" placeholder="https://cdn.discordapp.com/avatars/..." />
+          </div>
+          <div class="field">
+            <label>Discord Tag (tùy chọn)</label>
+            <input type="text" id="tfDiscordTag" placeholder="VD: @nezron" />
+          </div>
+          <div class="field">
+            <label>Thứ tự hiển thị</label>
+            <input type="number" id="tfOrder" value="10" min="1" max="999" />
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn btn-primary full-width" id="tfSubmitBtn">+ Thêm Thành Viên</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Danh Sách Thành Viên Đang Hiển Thị</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Thứ tự</th>
+                <th>Thành viên</th>
+                <th>Role</th>
+                <th>Chuyên môn</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="adminTeamBody"></tbody>
           </table>
         </div>
       </div>

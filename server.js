@@ -189,7 +189,11 @@ async function postProductToDiscord(product, channels = [], customNote = '') {
       );
     } else {
       fields.push(
-        { name: '💰 Giá bán đứt (Sở hữu luôn)', value: `\`${product.price_lifetime || 'Liên hệ'}\``, inline: true }
+        {
+          name: product.price_lifetime ? '💰 Giá bán đứt' : '🎫 Báo giá & Đặt hàng',
+          value: product.price_lifetime ? `\`${product.price_lifetime}\`` : 'Mở Ticket trên Discord để nhận báo giá & giao file',
+          inline: true,
+        }
       );
     }
     if (product.frameworks && product.frameworks.length) {
@@ -368,6 +372,10 @@ async function handleRequest(req, res) {
       return sendJson(res, 200, { ok: true, products: store.listProducts() });
     }
 
+    if (method === 'GET' && pathname === '/api/team') {
+      return sendJson(res, 200, { ok: true, members: store.listTeamMembers() });
+    }
+
     // FiveM Server Integration API (License Key & Global PlayPass Ban)
     if (method === 'POST' && pathname === '/api/v1/license/verify') {
       const body = await readJsonBody(req);
@@ -527,6 +535,24 @@ async function handleRequest(req, res) {
         const body = await readJsonBody(req);
         const webhooks = store.saveWebhookSettings(body, actor);
         return sendJson(res, 200, { ok: true, webhooks });
+      }
+      if (method === 'GET' && pathname === '/api/admin/team') {
+        return sendJson(res, 200, { ok: true, members: store.listTeamMembers(true) });
+      }
+      if (method === 'POST' && pathname === '/api/admin/team/create') {
+        const body = await readJsonBody(req);
+        const member = store.createTeamMember(body, actor);
+        return sendJson(res, 200, { ok: true, member });
+      }
+      if (method === 'POST' && pathname === '/api/admin/team/update') {
+        const body = await readJsonBody(req);
+        const member = store.updateTeamMember(body.id, body, actor);
+        return sendJson(res, 200, { ok: true, member });
+      }
+      if (method === 'POST' && pathname === '/api/admin/team/delete') {
+        const body = await readJsonBody(req);
+        const r = store.deleteTeamMember(body.id, actor);
+        return sendJson(res, r.ok ? 200 : 400, r);
       }
     }
 

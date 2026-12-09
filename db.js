@@ -48,6 +48,18 @@ db.exec(`
     value TEXT NOT NULL DEFAULT ''
   );
 
+  CREATE TABLE IF NOT EXISTS team_members (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    role_color TEXT NOT NULL DEFAULT 'sky',
+    specialty TEXT NOT NULL DEFAULT '',
+    avatar_url TEXT NOT NULL DEFAULT '',
+    discord_tag TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+
   CREATE TABLE IF NOT EXISTS license_keys (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     key_code TEXT UNIQUE NOT NULL,
@@ -147,7 +159,7 @@ const DEFAULT_PRODUCTS = [
     description: 'Nhận code script FiveM độc quyền (Minigame, Nghề, UI NUI React/HTML, Hệ thống Gang/Event) tối ưu 0.00ms — bàn giao dùng luôn.',
     price_month: '',
     price_year: '',
-    price_lifetime: 'Từ 150.000đ',
+    price_lifetime: '',
     features: ['Code chuẩn QBCore / QBox / ESX', 'UI đẹp, mượt, tối ưu resmon 0.00ms', 'Bàn giao kèm hướng dẫn cài đặt', 'Bảo hành fix bug miễn phí'],
     frameworks: ['QBCore', 'QBox', 'ESX', 'Standalone'],
   },
@@ -159,7 +171,7 @@ const DEFAULT_PRODUCTS = [
     description: 'Nhận dựng Server FiveM trọn gói từ A–Z và cung cấp Launcher riêng mang thương hiệu server (auto-connect 1 click, cập nhật tin tức).',
     price_month: '',
     price_year: '',
-    price_lifetime: 'Từ 350.000đ',
+    price_lifetime: '',
     features: ['Launcher UI thiết kế riêng theo logo server', 'Auto-connect 1 click vào server', 'Setup VPS, Database, tối ưu FPS', 'Hỗ trợ kỹ thuật vận hành 1-1'],
     frameworks: ['FiveM Server', 'Custom Launcher', 'Windows'],
   },
@@ -171,7 +183,7 @@ const DEFAULT_PRODUCTS = [
     description: 'Thiết kế & chỉnh sửa Map, MLO (Khu trung tâm, Trụ sở Gang, Quán Cafe, Garage, Sân khấu Event) chuẩn ánh sáng, nhẹ FPS.',
     price_month: '',
     price_year: '',
-    price_lifetime: 'Từ 200.000đ',
+    price_lifetime: '',
     features: ['Thiết kế & mod logo thương hiệu lên Map', 'Tối ưu dung lượng, không tụt FPS', 'Fix lỗi mất tường / collision / ánh sáng', 'Bàn giao file stream sẵn sàng chạy'],
     frameworks: ['MLO', 'YMAP', 'FiveM Ready'],
   },
@@ -183,7 +195,7 @@ const DEFAULT_PRODUCTS = [
     description: 'Bán Pack Quần Áo FiveM tuyển chọn cập nhật trend liên tục và nhận thiết kế đồng phục Gang, Công An, Bác Sĩ, Áo nhóm có logo riêng.',
     price_month: '',
     price_year: '',
-    price_lifetime: 'Từ 150.000đ',
+    price_lifetime: '',
     features: ['Pack quần áo Nam/Nữ đã nén nhẹ dung lượng', 'Thiết kế áo Gang / Uniform theo logo riêng', 'Không lỗi texture, không đè slot', 'Hỗ trợ gộp pack vào server'],
     frameworks: ['EUP', 'MP Male/Female', 'Addon Pack'],
   },
@@ -195,7 +207,7 @@ const DEFAULT_PRODUCTS = [
     description: 'Thiết kế Decal / Livery xe thể thao, xe Gang, xe Cảnh Sát, xe Cứu Thương, Itasha Anime độ phân giải cao sắc nét.',
     price_month: '',
     price_year: '',
-    price_lifetime: 'Từ 80.000đ',
+    price_lifetime: '',
     features: ['Thiết kế độc quyền theo yêu cầu & logo', 'Độ phân giải 2K/4K sắc nét không vỡ hình', 'Gắn sẵn vào file YTD xe của bạn', 'Chỉnh sửa đến khi ưng ý'],
     frameworks: ['Livery 4K', 'YTD Ready', 'Custom Vehicle'],
   },
@@ -207,7 +219,7 @@ const DEFAULT_PRODUCTS = [
     description: 'Cung cấp & custom model súng, skin vũ khí phát sáng/chuyển màu, hiệu ứng đạn và gộp pack vũ khí chuẩn cho server FiveM.',
     price_month: '',
     price_year: '',
-    price_lifetime: 'Từ 100.000đ',
+    price_lifetime: '',
     features: ['Skin vũ khí độc quyền, hiệu ứng đẹp', 'Tương thích ox_inventory / qb-inventory', 'Kèm icon inventory sắc nét', 'Tối ưu dung lượng stream'],
     frameworks: ['Addon Weapon', 'ox_inventory', 'qb-inventory'],
   },
@@ -233,9 +245,27 @@ for (const item of DEFAULT_PRODUCTS) {
     seedTs
   );
 }
-// Ensure security products are marked subscription and resource products are marked resource
+// Ensure security products are marked subscription and resource products have ticket-based pricing
 db.prepare("UPDATE products SET category = 'security', pricing_type = 'subscription' WHERE slug IN ('zn-playpass', 'zn-anticheat', 'zn-fullpack')").run();
-db.prepare("UPDATE products SET pricing_type = 'resource' WHERE slug IN ('dev-script-fivem', 'server-launcher-fivem', 'design-map-mlo', 'pack-clothing-custom', 'decal-xe-livery', 'vu-khi-gta5-custom')").run();
+db.prepare("UPDATE products SET pricing_type = 'resource', price_month = '', price_year = '', price_lifetime = '' WHERE slug IN ('dev-script-fivem', 'server-launcher-fivem', 'design-map-mlo', 'pack-clothing-custom', 'decal-xe-livery', 'vu-khi-gta5-custom') AND price_lifetime LIKE 'Từ %'").run();
+
+// Seed default ZUNO STUDIO team members if empty
+const teamCount = db.prepare('SELECT COUNT(*) AS c FROM team_members').get().c;
+if (teamCount === 0) {
+  const insTeam = db.prepare(`
+    INSERT INTO team_members (name, role, role_color, specialty, avatar_url, discord_tag, sort_order, active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+  `);
+  const DEFAULT_TEAM = [
+    ['Nezron', 'Founder • Lead Dev', 'gold', 'Dev Script FiveM • Server • Launcher • PlayPass', '', '@nezron', 1],
+    ['ZUNO Script', 'Script Developer', 'sky', 'QBCore / QBox / ESX • UI NUI • Tối ưu 0.00ms', '', 'Discord Ticket', 2],
+    ['ZUNO Map', 'Map & MLO Designer', 'green', 'Thiết kế Map • Nội thất MLO • Mod Logo Server', '', 'Discord Ticket', 3],
+    ['ZUNO Style', 'Clothing Designer', 'purple', 'Pack Clothing • Đồng phục Gang • Uniform EUP', '', 'Discord Ticket', 4],
+    ['ZUNO Livery', 'Decal Xe Designer', 'pink', 'Decal / Livery 4K • Xe Gang • Xe Ban Ngành', '', 'Discord Ticket', 5],
+    ['ZUNO Armory', 'Weapon Modder', 'red', 'Vũ khí GTA 5 • Skin Súng Custom • Effect Đạn', '', 'Discord Ticket', 6],
+  ];
+  for (const m of DEFAULT_TEAM) insTeam.run(...m);
+}
 db.prepare("UPDATE products SET price_month = '49.000đ', price_year = '450.000đ', price_lifetime = '790.000đ' WHERE slug = 'zn-playpass' AND price_month = '199.000đ'").run();
 db.prepare("UPDATE products SET price_month = '79.000đ', price_year = '750.000đ', price_lifetime = '1.290.000đ' WHERE slug = 'zn-anticheat' AND price_month = '299.000đ'").run();
 db.prepare("UPDATE products SET price_month = '99.000đ', price_year = '990.000đ', price_lifetime = '1.690.000đ' WHERE slug = 'zn-fullpack' AND price_month = '399.000đ'").run();
@@ -344,7 +374,9 @@ function createProduct(payload, actor = 'admin') {
   if (exists) slug = `${slug}-${Math.floor(Math.random() * 900 + 100)}`;
 
   const pricingType = payload.pricing_type === 'subscription' ? 'subscription' : 'resource';
-  const priceLifetime = String(payload.price_lifetime || payload.priceLifetime || 'Liên hệ').trim();
+  const priceLifetime = pricingType === 'subscription'
+    ? String(payload.price_lifetime || payload.priceLifetime || 'Liên hệ').trim()
+    : String(payload.price_lifetime || payload.priceLifetime || '').trim();
   const priceMonth = pricingType === 'subscription'
     ? String(payload.price_month || payload.priceMonth || 'Liên hệ').trim()
     : '';
@@ -417,6 +449,66 @@ function deleteProduct(id, actor = 'admin') {
   db.prepare('DELETE FROM products WHERE id = ?').run(existing.id);
   addAudit(actor, 'products.delete', { id: existing.id, slug: existing.slug, name: existing.name });
   return { ok: true, message: `Đã xóa sản phẩm ${existing.name}` };
+}
+
+function listTeamMembers(includeInactive = false) {
+  const sql = includeInactive
+    ? 'SELECT * FROM team_members ORDER BY sort_order ASC, id ASC'
+    : 'SELECT * FROM team_members WHERE active = 1 ORDER BY sort_order ASC, id ASC';
+  return db.prepare(sql).all();
+}
+
+function createTeamMember(payload, actor = 'admin') {
+  const name = String(payload.name || '').trim();
+  const role = String(payload.role || '').trim();
+  if (!name) throw new Error('Vui lòng nhập tên thành viên.');
+  if (!role) throw new Error('Vui lòng nhập Role / Chức vụ.');
+  const roleColor = String(payload.role_color || 'sky').trim();
+  const specialty = String(payload.specialty || '').trim();
+  const avatarUrl = String(payload.avatar_url || '').trim();
+  const discordTag = String(payload.discord_tag || '').trim();
+  const sortOrder = Number(payload.sort_order || 10);
+
+  const res = db.prepare(`
+    INSERT INTO team_members (name, role, role_color, specialty, avatar_url, discord_tag, sort_order, active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+  `).run(name, role, roleColor, specialty, avatarUrl, discordTag, sortOrder);
+
+  const created = db.prepare('SELECT * FROM team_members WHERE id = ?').get(res.lastInsertRowid);
+  addAudit(actor, 'team.create', { id: created.id, name, role });
+  return created;
+}
+
+function updateTeamMember(id, payload, actor = 'admin') {
+  const existing = db.prepare('SELECT * FROM team_members WHERE id = ?').get(Number(id));
+  if (!existing) throw new Error('Không tìm thấy thành viên.');
+
+  const name = payload.name !== undefined ? String(payload.name).trim() : existing.name;
+  const role = payload.role !== undefined ? String(payload.role).trim() : existing.role;
+  const roleColor = payload.role_color !== undefined ? String(payload.role_color).trim() : existing.role_color;
+  const specialty = payload.specialty !== undefined ? String(payload.specialty).trim() : existing.specialty;
+  const avatarUrl = payload.avatar_url !== undefined ? String(payload.avatar_url).trim() : existing.avatar_url;
+  const discordTag = payload.discord_tag !== undefined ? String(payload.discord_tag).trim() : existing.discord_tag;
+  const sortOrder = payload.sort_order !== undefined ? Number(payload.sort_order) : existing.sort_order;
+  const active = payload.active !== undefined ? (payload.active ? 1 : 0) : existing.active;
+
+  db.prepare(`
+    UPDATE team_members
+    SET name = ?, role = ?, role_color = ?, specialty = ?, avatar_url = ?, discord_tag = ?, sort_order = ?, active = ?
+    WHERE id = ?
+  `).run(name, role, roleColor, specialty, avatarUrl, discordTag, sortOrder, active, existing.id);
+
+  const updated = db.prepare('SELECT * FROM team_members WHERE id = ?').get(existing.id);
+  addAudit(actor, 'team.update', { id: updated.id, name, role });
+  return updated;
+}
+
+function deleteTeamMember(id, actor = 'admin') {
+  const existing = db.prepare('SELECT * FROM team_members WHERE id = ?').get(Number(id));
+  if (!existing) return { ok: false, error: 'Không tìm thấy thành viên.' };
+  db.prepare('DELETE FROM team_members WHERE id = ?').run(existing.id);
+  addAudit(actor, 'team.delete', { id: existing.id, name: existing.name });
+  return { ok: true, message: `Đã xóa thành viên ${existing.name}` };
 }
 
 function getSetting(key) {
@@ -697,6 +789,10 @@ module.exports = {
   deleteProduct,
   getWebhookSettings,
   saveWebhookSettings,
+  listTeamMembers,
+  createTeamMember,
+  updateTeamMember,
+  deleteTeamMember,
   createLicenseKeys,
   listKeys,
   listUserKeys,

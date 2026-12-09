@@ -2,6 +2,8 @@ const state = {
   me: null,
   products: [],
   adminProducts: [],
+  team: [],
+  adminTeam: [],
   selectedPlan: 'monthly',
   selectedCategory: 'all',
   discordInvite: 'https://discord.gg/Bfd8FbmWSB',
@@ -86,6 +88,7 @@ function switchTab(tab) {
 
   if (tab === 'my-keys') loadMyKeys();
   if (tab === 'admin-products') loadAdminProducts();
+  if (tab === 'admin-team') loadAdminTeam();
   if (tab === 'admin-keys') {
     loadAdminOverview();
     loadAdminKeys();
@@ -126,10 +129,10 @@ function syncKeyProductSelect() {
 }
 
 function buildProductCard(p, { isResource = false, plan = 'monthly', cycleText = '' }) {
+  const hasResourcePrice = isResource && String(p.price_lifetime || '').trim().length > 0;
   const price = isResource
-    ? (p.price_lifetime || 'Liên hệ')
+    ? String(p.price_lifetime || '').trim()
     : (plan === 'lifetime' ? p.price_lifetime : plan === 'yearly' ? p.price_year : p.price_month);
-  const cycle = isResource ? '/ bán đứt (mua 1 lần)' : cycleText;
   const featured = p.slug === 'zn-fullpack';
   const meta = PRODUCT_META[p.slug] || { frameworks: ['FiveM', 'Standalone'], ribbon: '' };
   const fws = (p.frameworks && p.frameworks.length) ? p.frameworks : meta.frameworks;
@@ -139,8 +142,13 @@ function buildProductCard(p, { isResource = false, plan = 'monthly', cycleText =
   const visualImg = p.image_url
     ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" class="product-visual-cover" />`
     : `<img src="/assets/badge.png" alt="ZUNO Badge" class="product-visual-badge" />`;
+  const priceBlock = isResource
+    ? (hasResourcePrice
+      ? `<div class="product-price"><span class="price-amount">${esc(price)}</span><span class="price-cycle">/ bán đứt</span></div>`
+      : '<div class="ticket-price-pill">🎫 Mở Ticket Discord để báo giá</div>')
+    : `<div class="product-price"><span class="price-amount">${esc(price)}</span><span class="price-cycle">${esc(cycleText)}</span></div>`;
   const ctaLabel = isResource
-    ? 'Đặt mua / Liên hệ Discord'
+    ? '🎫 Tạo Ticket Discord'
     : `Đặt mua gói ${plan === 'lifetime' ? 'Lifetime' : plan === 'yearly' ? 'Năm' : 'Tháng'} qua Discord`;
 
   return `
@@ -154,10 +162,7 @@ function buildProductCard(p, { isResource = false, plan = 'monthly', cycleText =
         <div class="fw-tags">${fwTags}</div>
         <h3>${esc(p.name)}</h3>
         <p class="product-desc">${esc(p.description)}</p>
-        <div class="product-price">
-          <span class="price-amount">${esc(price)}</span>
-          <span class="price-cycle">${esc(cycle)}</span>
-        </div>
+        ${priceBlock}
         <ul class="feature-list">${features}</ul>
         <div class="product-card-actions">
           ${p.video_url ? `<a href="${esc(p.video_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline full-width">🎬 Xem Video Demo</a>` : ''}
@@ -241,6 +246,7 @@ async function loadMe() {
 
     if (isAdmin) {
       $('#tabAdminProducts').classList.remove('hidden');
+      $('#tabAdminTeam').classList.remove('hidden');
       $('#tabAdminKeys').classList.remove('hidden');
       $('#tabAdminBans').classList.remove('hidden');
       $('#tabAdminAudit').classList.remove('hidden');
@@ -256,6 +262,109 @@ async function loadProducts() {
   renderProducts();
 }
 
+function renderTeamMarquee() {
+  const track = $('#teamMarqueeTrack');
+  if (!track) return;
+  const members = state.team || [];
+  if (!members.length) {
+    track.innerHTML = '';
+    return;
+  }
+  const makeCard = (m) => {
+    const color = ['gold', 'sky', 'green', 'purple', 'pink', 'red'].includes(m.role_color) ? m.role_color : 'sky';
+    const initial = (m.name || 'Z').trim().charAt(0).toUpperCase();
+    const avatarHtml = m.avatar_url
+      ? `<img src="${esc(m.avatar_url)}" alt="${esc(m.name)}" class="team-avatar" />`
+      : `<div class="team-avatar">${esc(initial)}</div>`;
+    return `
+      <div class="team-card role-${color}">
+        <div class="team-card-head">
+          ${avatarHtml}
+          <div>
+            <div class="team-name">${esc(m.name)}</div>
+            ${m.discord_tag ? `<div class="team-discord">${esc(m.discord_tag)}</div>` : ''}
+          </div>
+        </div>
+        <span class="team-role-badge">${esc(m.role)}</span>
+        ${m.specialty ? `<p class="team-specialty">${esc(m.specialty)}</p>` : ''}
+      </div>
+    `;
+  };
+  const cardsHtml = members.map(makeCard).join('');
+  // Duplicate track so translateX(-50%) loops seamlessly
+  track.innerHTML = cardsHtml + cardsHtml;
+  const duration = Math.max(18, members.length * 5);
+  track.style.animationDuration = `${duration}s`;
+}
+
+async function loadTeam() {
+  try {
+    const data = await api('/api/team');
+    state.team = data.members || [];
+    renderTeamMarquee();
+  } catch {
+    // ignore public team load errors
+  }
+}
+
+function resetTeamForm() {
+  $('#teamForm').reset();
+  $('#tfId').value = '';
+  $('#tfRoleColor').value = 'sky';
+  $('#tfOrder').value = '10';
+  $('#teamFormTitle').textContent = 'Thêm Thành Viên Team Mới';
+  $('#tfSubmitBtn').textContent = '+ Thêm Thành Viên';
+  $('#cancelEditTeamBtn').classList.add('hidden');
+}
+
+function fillTeamForm(m) {
+  $('#tfId').value = String(m.id);
+  $('#tfName').value = m.name || '';
+  $('#tfRole').value = m.role || '';
+  $('#tfRoleColor').value = m.role_color || 'sky';
+  $('#tfSpecialty').value = m.specialty || '';
+  $('#tfAvatar').value = m.avatar_url || '';
+  $('#tfDiscordTag').value = m.discord_tag || '';
+  $('#tfOrder').value = String(m.sort_order ?? 10);
+  $('#teamFormTitle').textContent = `Đang chỉnh sửa: ${m.name}`;
+  $('#tfSubmitBtn').textContent = 'Lưu Thay Đổi';
+  $('#cancelEditTeamBtn').classList.remove('hidden');
+  $('#view-admin-team').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function loadAdminTeam() {
+  const tbody = $('#adminTeamBody');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="5" class="muted">Đang tải...</td></tr>';
+  try {
+    const data = await api('/api/admin/team');
+    state.adminTeam = data.members || [];
+    if (!state.adminTeam.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="muted">Chưa có thành viên nào.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = state.adminTeam.map((m) => `
+      <tr>
+        <td><code>#${esc(m.sort_order)}</code></td>
+        <td>
+          <strong>${esc(m.name)}</strong><br/>
+          <span class="muted">${esc(m.discord_tag || '')}</span>
+        </td>
+        <td><span class="badge badge-yearly">${esc(m.role)}</span></td>
+        <td class="muted">${esc(m.specialty || '—')}</td>
+        <td>
+          <div class="action-group">
+            <button class="btn btn-xs btn-outline" data-team-edit="${m.id}">Sửa</button>
+            <button class="btn btn-xs btn-danger" data-team-delete="${m.id}">Xóa</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="5" class="muted">${esc(err.message)}</td></tr>`;
+  }
+}
+
 function getSelectedDiscordChannels() {
   return $$('input[name="discordChannel"]:checked').map((el) => el.value);
 }
@@ -266,7 +375,8 @@ function updatePricingTypeUI() {
   $('#wrapPriceYear').classList.toggle('hidden', !isSub);
   $('#pfPriceMonth').required = isSub;
   $('#pfPriceYear').required = isSub;
-  $('#labelPriceLifetime').textContent = isSub ? 'Giá Lifetime (Vĩnh viễn) *' : 'Giá bán đứt (Mua 1 lần) *';
+  $('#pfPriceLifetime').required = isSub;
+  $('#labelPriceLifetime').textContent = isSub ? 'Giá Lifetime (Vĩnh viễn) *' : 'Giá bán đứt (để trống = Tạo Ticket)';
 }
 
 function resetProductForm() {
@@ -335,7 +445,9 @@ async function loadAdminProducts() {
       const isSub = p.pricing_type === 'subscription';
       const priceHtml = isSub
         ? `<code>${esc(p.price_month)}</code>/th • <code>${esc(p.price_year)}</code>/năm • <code>${esc(p.price_lifetime)}</code>/LT`
-        : `<code>${esc(p.price_lifetime)}</code> <span class="muted">(bán đứt)</span>`;
+        : (p.price_lifetime
+          ? `<code>${esc(p.price_lifetime)}</code> <span class="muted">(bán đứt)</span>`
+          : '<span class="muted">🎫 Tạo Ticket báo giá</span>');
       const typeBadge = isSub
         ? '<span class="badge badge-yearly">🔑 Gói Key</span>'
         : '<span class="badge badge-lifetime">📦 Resource</span>';
@@ -628,6 +740,33 @@ function bindEvents() {
 
   $('#cancelEditProductBtn').addEventListener('click', resetProductForm);
 
+  $('#teamForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const editId = $('#tfId').value.trim();
+    const payload = {
+      id: editId ? Number(editId) : undefined,
+      name: $('#tfName').value.trim(),
+      role: $('#tfRole').value.trim(),
+      role_color: $('#tfRoleColor').value,
+      specialty: $('#tfSpecialty').value.trim(),
+      avatar_url: $('#tfAvatar').value.trim(),
+      discord_tag: $('#tfDiscordTag').value.trim(),
+      sort_order: Number($('#tfOrder').value || 10),
+    };
+    try {
+      const ep = editId ? '/api/admin/team/update' : '/api/admin/team/create';
+      await api(ep, { method: 'POST', body: JSON.stringify(payload) });
+      toast(editId ? 'Đã cập nhật thành viên Team!' : 'Đã thêm thành viên Team!');
+      resetTeamForm();
+      await Promise.all([loadTeam(), loadAdminTeam()]);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  $('#cancelEditTeamBtn').addEventListener('click', resetTeamForm);
+  $('#refreshTeamAdminBtn').addEventListener('click', loadAdminTeam);
+
   $('#webhookForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -779,6 +918,29 @@ function bindEvents() {
       } catch (err) {
         toast(err.message, 'error');
       }
+      return;
+    }
+
+    const editTeamBtn = e.target.closest('[data-team-edit]');
+    if (editTeamBtn) {
+      const m = state.adminTeam.find((x) => x.id === Number(editTeamBtn.dataset.teamEdit));
+      if (m) fillTeamForm(m);
+      return;
+    }
+
+    const delTeamBtn = e.target.closest('[data-team-delete]');
+    if (delTeamBtn) {
+      if (!confirm('Xóa thành viên này khỏi đội ngũ Team?')) return;
+      try {
+        const res = await api('/api/admin/team/delete', {
+          method: 'POST',
+          body: JSON.stringify({ id: Number(delTeamBtn.dataset.teamDelete) }),
+        });
+        toast(res.message || 'Đã xóa thành viên');
+        await Promise.all([loadTeam(), loadAdminTeam()]);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     }
   });
 
@@ -802,7 +964,7 @@ function bindEvents() {
 
 async function init() {
   bindEvents();
-  await Promise.all([loadMe(), loadProducts()]);
+  await Promise.all([loadMe(), loadProducts(), loadTeam()]);
 }
 
 init();
