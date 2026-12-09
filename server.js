@@ -168,7 +168,8 @@ function authorizeFiveMServer(req, body) {
 async function handleRequest(req, res) {
   try {
     const parsed = new URL(req.url || '/', BASE_URL);
-    const pathname = parsed.pathname;
+    const rewrittenPath = parsed.searchParams.get('__path');
+    const pathname = rewrittenPath ? (rewrittenPath.startsWith('/') ? rewrittenPath : `/${rewrittenPath}`) : parsed.pathname;
     const method = (req.method || 'GET').toUpperCase();
 
     // Discord OAuth2 Login
