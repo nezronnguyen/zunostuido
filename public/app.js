@@ -10,6 +10,7 @@ const state = {
   selectedResSort: 'newest',
   resSearch: '',
   discordInvite: 'https://discord.gg/Bfd8FbmWSB',
+  discordTicketUrl: 'https://discord.com/channels/1577378059554791484/1577495515711414394',
 };
 
 const PRODUCT_META = {
@@ -233,7 +234,7 @@ function buildProductCard(p, { isResource = false, plan = 'monthly', cycleText =
         <ul class="feature-list">${features}</ul>
         <div class="product-card-actions">
           ${p.video_url ? `<button type="button" class="btn btn-sm btn-outline full-width" data-video-url="${esc(p.video_url)}" data-video-title="${esc(p.name)}">🎬 Xem Video Demo</button>` : ''}
-          <a href="${esc(state.discordInvite)}" target="_blank" rel="noopener" class="btn ${featured ? 'btn-chrome' : 'btn-primary'} full-width">
+          <a href="${esc(state.discordTicketUrl || state.discordInvite)}" target="_blank" rel="noopener" class="btn ${featured ? 'btn-chrome' : 'btn-primary'} full-width">
             ${esc(ctaLabel)}
           </a>
         </div>
@@ -331,7 +332,7 @@ function openResourceDetailModal(productId) {
     $('#resModalPriceBox').innerHTML = '<span class="res-modal-price-val" style="font-size:16px">🎫 Báo giá qua Ticket</span><span class="res-modal-price-sub">Bán đứt / Custom</span>';
   }
 
-  $('#resModalDiscordBtn').href = state.discordInvite;
+  $('#resModalDiscordBtn').href = state.discordTicketUrl || state.discordInvite;
   const vLink = $('#resModalVideoLink');
   if (p.video_url) {
     vLink.href = p.video_url;
@@ -420,6 +421,7 @@ async function loadMe() {
   const data = await api('/api/me');
   state.me = data;
   state.discordInvite = data.discordInvite || state.discordInvite;
+  state.discordTicketUrl = data.discordTicketUrl || state.discordTicketUrl;
   $('#heroDiscordBtn').href = state.discordInvite;
   $('#communityDiscordBtn').href = state.discordInvite;
 

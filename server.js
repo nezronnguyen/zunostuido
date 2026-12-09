@@ -37,6 +37,7 @@ const DISCORD_ROLE_CONFIG = [
 ];
 const ALL_TEAM_ROLE_IDS = new Set([DISCORD_TEAM_ROLE_ID, ...DISCORD_ROLE_CONFIG.map((r) => r.id)].filter(Boolean));
 const DISCORD_INVITE = (process.env.DISCORD_INVITE || 'https://discord.gg/Bfd8FbmWSB').trim();
+const DISCORD_TICKET_URL = (process.env.DISCORD_TICKET_URL || 'https://discord.com/channels/1577378059554791484/1577495515711414394').trim();
 const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')).trim();
 const INTERNAL_API_KEY = (process.env.INTERNAL_API_KEY || '').trim();
 const ADMIN_IDS = new Set(
@@ -370,13 +371,14 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
       url: product.video_url,
     });
   }
-  if (DISCORD_INVITE && isValidHttpUrl(DISCORD_INVITE)) {
+  const ticketTargetUrl = isValidHttpUrl(DISCORD_TICKET_URL) ? DISCORD_TICKET_URL : DISCORD_INVITE;
+  if (ticketTargetUrl && isValidHttpUrl(ticketTargetUrl)) {
     linkButtons.push({
       type: 2,
       style: 5,
       label: 'Discord Ticket',
       emoji: { name: '🎫' },
-      url: DISCORD_INVITE,
+      url: ticketTargetUrl,
     });
   }
 
@@ -412,8 +414,8 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
   if (product.video_url && isValidHttpUrl(product.video_url)) {
     fallbackLinks.push(`[▶️ Video Demo](${product.video_url})`);
   }
-  if (DISCORD_INVITE && isValidHttpUrl(DISCORD_INVITE)) {
-    fallbackLinks.push(`[🎫 Discord Ticket](${DISCORD_INVITE})`);
+  if (ticketTargetUrl && isValidHttpUrl(ticketTargetUrl)) {
+    fallbackLinks.push(`[🎫 Discord Ticket](${ticketTargetUrl})`);
   }
   const fallbackEmbed = {
     title: `ZUNO STUDIO`,
@@ -732,6 +734,7 @@ async function handleRequest(req, res) {
         oauthConfigured: !!(DISCORD_CLIENT_ID && DISCORD_CLIENT_SECRET),
         redirectUri: `${BASE_URL}/auth/callback`,
         discordInvite: DISCORD_INVITE,
+        discordTicketUrl: DISCORD_TICKET_URL,
         dbEngine: store.dbEngine || 'sqlite',
       });
     }
