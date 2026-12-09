@@ -307,6 +307,7 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
     'dev-script': 'SCRIPTS',
     'dev-launcher': 'LAUNCHER',
     'dev-server': 'SERVER',
+    partner: 'PARTNER',
     'des-map': 'MAP / MLO',
     'des-clothing': 'CLOTHES',
     decal: 'DECAL',
@@ -421,7 +422,7 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
     fallbackEmbed.image = { url: product.image_url };
   }
 
-  const isPartnerServer = product.category === 'dev-server';
+  const isPartnerServer = product.category === 'dev-server' || product.category === 'partner';
 
   // Partner Server template (when category === 'dev-server') — matches the MILO TOWN / DTEAM PARTNER layout
   let partnerEmbed = null;

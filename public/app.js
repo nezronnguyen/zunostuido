@@ -119,6 +119,7 @@ const RESOURCE_GROUPS = [
   { id: 'weapon', label: '🔫 Weapons', tag: 'WEAPONS' },
   { id: 'dev-launcher', label: '🚀 Launcher', tag: 'LAUNCHER' },
   { id: 'dev-server', label: '🖥️ Server', tag: 'SERVER' },
+  { id: 'partner', label: '🤝 Partner', tag: 'PARTNER' },
 ];
 
 const CORNER_TAG_BY_CAT = Object.fromEntries(RESOURCE_GROUPS.map((c) => [c.id, c.tag]));
@@ -132,6 +133,7 @@ function normalizeResourceGroup(cat) {
   if (cat === 'script' || cat === 'dev' || cat === 'dev-script') return 'dev-script';
   if (cat === 'launcher' || cat === 'dev-launcher') return 'dev-launcher';
   if (cat === 'server' || cat === 'dev-server') return 'dev-server';
+  if (cat === 'partner') return 'partner';
   if (cat === 'map' || cat === 'des' || cat === 'des-map') return 'des-map';
   if (cat === 'clothing' || cat === 'des-clothing') return 'des-clothing';
   if (cat === 'vehicle' || cat === 'decal') return 'decal';
@@ -610,7 +612,7 @@ function updatePricingTypeUI() {
   $('#pfPriceYear').required = isSub;
   $('#pfPriceLifetime').required = isSub;
   $('#labelPriceLifetime').textContent = isSub ? 'Giá Lifetime (Vĩnh viễn) *' : 'Giá / Nhãn (Để trống = TICKET • Gõ FREE = Miễn phí)';
-  const isDevServer = $('#pfCategory') && $('#pfCategory').value === 'dev-server';
+  const isDevServer = $('#pfCategory') && ($('#pfCategory').value === 'dev-server' || $('#pfCategory').value === 'partner');
   $$('.partner-only-field').forEach((el) => el.classList.toggle('hidden', !isDevServer));
 }
 
@@ -673,6 +675,7 @@ async function loadAdminProducts() {
       whDevScript: wh['dev-script'],
       whDevLauncher: wh['dev-launcher'],
       whDevServer: wh['dev-server'],
+      whPartner: wh.partner,
       whDesMap: wh['des-map'],
       whDesClothing: wh['des-clothing'],
       whDecal: wh.decal,
@@ -1143,6 +1146,7 @@ function bindEvents() {
           'dev-script': $('#whDevScript').value.trim(),
           'dev-launcher': $('#whDevLauncher').value.trim(),
           'dev-server': $('#whDevServer').value.trim(),
+          partner: $('#whPartner').value.trim(),
           'des-map': $('#whDesMap').value.trim(),
           'des-clothing': $('#whDesClothing').value.trim(),
           decal: $('#whDecal').value.trim(),

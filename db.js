@@ -461,6 +461,7 @@ const DISCORD_TARGET_KEYS = [
   'dev-script',
   'dev-launcher',
   'dev-server',
+  'partner',
   'des-map',
   'des-clothing',
   'decal',
