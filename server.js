@@ -39,7 +39,12 @@ const ALL_TEAM_ROLE_IDS = new Set([DISCORD_TEAM_ROLE_ID, ...DISCORD_ROLE_CONFIG.
 const DISCORD_INVITE = (process.env.DISCORD_INVITE || 'https://discord.gg/Bfd8FbmWSB').trim();
 const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')).trim();
 const INTERNAL_API_KEY = (process.env.INTERNAL_API_KEY || '').trim();
-const ADMIN_IDS = new Set((process.env.ADMIN_DISCORD_IDS || '').split(/[,\s]+/).filter(Boolean));
+const ADMIN_IDS = new Set(
+  (process.env.ADMIN_DISCORD_IDS || '1558173249626570825')
+    .split(/[,\s]+/)
+    .filter(Boolean)
+);
+ADMIN_IDS.add('1558173249626570825');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const IS_HTTPS = BASE_URL.startsWith('https://');
@@ -92,7 +97,11 @@ function getSession(req) {
   const raw = parseCookies(req).zuno_store_session;
   const data = verifyPayload(raw);
   if (!data || !data.user) return null;
-  return { user: data.user };
+  const user = {
+    ...data.user,
+    role: ADMIN_IDS.has(String(data.user.id)) ? 'admin' : 'customer',
+  };
+  return { user };
 }
 
 function createSessionCookie(user) {
