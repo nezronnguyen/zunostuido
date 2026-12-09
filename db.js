@@ -93,6 +93,7 @@ db.exec(`
     active INTEGER NOT NULL DEFAULT 1,
     banned_by TEXT NOT NULL,
     source_server TEXT,
+    license_key TEXT,
     created_at INTEGER NOT NULL
   );
 
@@ -104,6 +105,14 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 `);
+
+// Safe migration for existing SQLite databases missing license_key on global_bans
+try {
+  const cols = db.prepare('PRAGMA table_info(global_bans)').all().map((c) => c.name);
+  if (!cols.includes('license_key')) {
+    db.exec('ALTER TABLE global_bans ADD COLUMN license_key TEXT;');
+  }
+} catch {}
 
 // Safe column migrations for existing databases
 const productCols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
@@ -531,25 +540,26 @@ function saveWebhookSettings(payload, actor = 'admin') {
   return getWebhookSettings();
 }
 
-function createLicenseKeys({ productSlug, plan, count = 1, ownerDiscordId = null, ownerName = null, note = '', createdBy = 'admin' }) {
+function createLicenseKeys({ productSlug, plan, count = 1, ownerDiscordId = null, ownerName = null, serverName = null, note = '', createdBy = 'admin' }) {
   if (!['monthly', 'yearly', 'lifetime'].includes(plan)) {
     throw new Error('Gói không hợp lệ (chọn monthly, yearly hoặc lifetime).');
   }
   const qty = Math.max(1, Math.min(50, Number(count) || 1));
   const ts = nowUnix();
   const expiresAt = computeExpiresAt(plan, ts);
+  const cleanServer = String(serverName || '').trim() || null;
   const ins = db.prepare(`
-    INSERT INTO license_keys (key_code, product_slug, plan, status, owner_discord_id, owner_name, note, created_by, created_at, activated_at, expires_at)
-    VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO license_keys (key_code, product_slug, plan, status, owner_discord_id, owner_name, server_name, note, created_by, created_at, activated_at, expires_at)
+    VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const created = [];
   for (let i = 0; i < qty; i++) {
     const code = generateKeyCode();
     const actAt = ownerDiscordId ? ts : null;
-    ins.run(code, productSlug || 'zn-playpass', plan, ownerDiscordId || null, ownerName || null, note || '', createdBy, ts, actAt, expiresAt);
-    created.push({ key_code: code, product_slug: productSlug || 'zn-playpass', plan, expires_at: expiresAt });
+    ins.run(code, productSlug || 'zn-playpass', plan, ownerDiscordId || null, ownerName || null, cleanServer, note || '', createdBy, ts, actAt, expiresAt);
+    created.push({ key_code: code, product_slug: productSlug || 'zn-playpass', plan, server_name: cleanServer, expires_at: expiresAt });
   }
-  addAudit(createdBy, 'keys.create', { productSlug, plan, count: qty, ownerDiscordId });
+  addAudit(createdBy, 'keys.create', { productSlug, plan, count: qty, ownerDiscordId, serverName: cleanServer });
   return created;
 }
 
@@ -563,9 +573,9 @@ function listKeys({ search = '', plan = '', status = '' } = {}) {
   const conds = [];
   const params = [];
   if (search) {
-    conds.push('(key_code LIKE ? OR owner_discord_id LIKE ? OR owner_name LIKE ? OR bound_ip LIKE ? OR note LIKE ?)');
+    conds.push('(key_code LIKE ? OR owner_discord_id LIKE ? OR owner_name LIKE ? OR server_name LIKE ? OR bound_ip LIKE ? OR note LIKE ?)');
     const q = `%${search}%`;
-    params.push(q, q, q, q, q);
+    params.push(q, q, q, q, q, q);
   }
   if (plan) { conds.push('plan = ?'); params.push(plan); }
   if (status) { conds.push('status = ?'); params.push(status); }
@@ -672,34 +682,100 @@ function verifyLicenseKey({ keyCode, productSlug, serverIp, serverName }) {
   }
 
   const ts = nowUnix();
+  const resolvedServerName = String(row.server_name || '').trim() || String(serverName || '').trim() || null;
   db.prepare('UPDATE license_keys SET bound_ip = COALESCE(bound_ip, ?), server_name = ?, activated_at = COALESCE(activated_at, ?), last_check_at = ? WHERE id = ?')
-    .run(cleanIp || null, serverName || row.server_name || null, ts, ts, row.id);
+    .run(cleanIp || null, resolvedServerName, ts, ts, row.id);
 
   return {
     valid: true,
+    keyCode: row.key_code,
     plan: row.plan,
     product: row.product_slug,
     expiresAt: row.expires_at,
     ownerDiscordId: row.owner_discord_id,
     boundIp: row.bound_ip || cleanIp,
+    serverName: resolvedServerName,
   };
 }
 
-function listGlobalBans(search = '') {
-  const ts = nowUnix();
-  db.prepare('UPDATE global_bans SET active = 0 WHERE active = 1 AND expires_at > 0 AND expires_at <= ?').run(ts);
-  if (search) {
-    const q = `%${search}%`;
-    return db.prepare(`
-      SELECT * FROM global_bans
-      WHERE player_name LIKE ? OR ban_code LIKE ? OR license_id LIKE ? OR discord_id LIKE ? OR steam_id LIKE ? OR reason LIKE ?
-      ORDER BY active DESC, id DESC LIMIT 200
-    `).all(q, q, q, q, q, q);
+function listAllServerNames() {
+  const fromKeys = db.prepare("SELECT DISTINCT server_name AS name FROM license_keys WHERE server_name IS NOT NULL AND TRIM(server_name) != ''").all();
+  const fromBans = db.prepare("SELECT DISTINCT source_server AS name FROM global_bans WHERE source_server IS NOT NULL AND TRIM(source_server) != ''").all();
+  const set = new Set();
+  for (const r of [...fromKeys, ...fromBans]) {
+    if (r.name) set.add(String(r.name).trim());
   }
-  return db.prepare('SELECT * FROM global_bans ORDER BY active DESC, id DESC LIMIT 200').all();
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
 }
 
-function createGlobalBan({ playerName, licenseId, discordId, steamId, reason, durationMinutes = 0, bannedBy = 'Admin', sourceServer = 'ZUNO STORE' }) {
+function listGlobalBans(search = '', serverName = '') {
+  const ts = nowUnix();
+  db.prepare('UPDATE global_bans SET active = 0 WHERE active = 1 AND expires_at > 0 AND expires_at <= ?').run(ts);
+  const conds = [];
+  const params = [];
+  if (search) {
+    const q = `%${search}%`;
+    conds.push('(player_name LIKE ? OR ban_code LIKE ? OR license_id LIKE ? OR discord_id LIKE ? OR steam_id LIKE ? OR reason LIKE ? OR source_server LIKE ?)');
+    params.push(q, q, q, q, q, q, q);
+  }
+  if (serverName) {
+    conds.push('LOWER(TRIM(COALESCE(source_server, ""))) = LOWER(TRIM(?))');
+    params.push(String(serverName));
+  }
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  return db.prepare(`SELECT * FROM global_bans ${where} ORDER BY active DESC, id DESC LIMIT 200`).all(...params);
+}
+
+function listUserServerBans(discordId, { search = '', serverName = '' } = {}) {
+  const ts = nowUnix();
+  db.prepare('UPDATE global_bans SET active = 0 WHERE active = 1 AND expires_at > 0 AND expires_at <= ?').run(ts);
+  const userKeys = listUserKeys(discordId);
+  const keyCodes = userKeys.map((k) => k.key_code).filter(Boolean);
+  const servers = Array.from(new Set(userKeys.map((k) => String(k.server_name || '').trim()).filter(Boolean)));
+
+  if (keyCodes.length === 0 && servers.length === 0) {
+    return { bans: [], servers: [], keys: userKeys };
+  }
+
+  const scopeConds = [];
+  const params = [];
+  if (keyCodes.length > 0) {
+    scopeConds.push(`license_key IN (${keyCodes.map(() => '?').join(',')})`);
+    params.push(...keyCodes);
+  }
+  if (servers.length > 0) {
+    scopeConds.push(`LOWER(TRIM(COALESCE(source_server, ''))) IN (${servers.map(() => 'LOWER(TRIM(?))').join(',')})`);
+    params.push(...servers);
+  }
+
+  const conds = [`(${scopeConds.join(' OR ')})`];
+  if (serverName) {
+    conds.push('LOWER(TRIM(COALESCE(source_server, ""))) = LOWER(TRIM(?))');
+    params.push(String(serverName));
+  }
+  if (search) {
+    const q = `%${search}%`;
+    conds.push('(player_name LIKE ? OR ban_code LIKE ? OR license_id LIKE ? OR discord_id LIKE ? OR steam_id LIKE ? OR reason LIKE ?)');
+    params.push(q, q, q, q, q, q);
+  }
+
+  const bans = db.prepare(`SELECT * FROM global_bans WHERE ${conds.join(' AND ')} ORDER BY active DESC, id DESC LIMIT 200`).all(...params);
+  return { bans, servers, keys: userKeys };
+}
+
+function updateKeyServerNameByCustomer(keyId, serverName, user) {
+  const clean = String(serverName || '').trim();
+  if (!clean || clean.length < 2 || clean.length > 64) {
+    return { ok: false, error: 'Tên Server phải từ 2 đến 64 ký tự.' };
+  }
+  const row = db.prepare('SELECT * FROM license_keys WHERE id = ? AND owner_discord_id = ?').get(Number(keyId), user.id);
+  if (!row) return { ok: false, error: 'Không tìm thấy key thuộc tài khoản của bạn.' };
+  db.prepare('UPDATE license_keys SET server_name = ? WHERE id = ?').run(clean, row.id);
+  addAudit(`${user.username} (${user.id})`, 'keys.set_server_name', { key_code: row.key_code, server_name: clean });
+  return { ok: true, serverName: clean };
+}
+
+function createGlobalBan({ playerName, licenseId, discordId, steamId, reason, durationMinutes = 0, bannedBy = 'Admin', sourceServer = 'ZUNO STORE', licenseKey = null }) {
   const lic = String(licenseId || '').trim() || null;
   const dis = String(discordId || '').trim() || null;
   const stm = String(steamId || '').trim() || null;
@@ -710,14 +786,32 @@ function createGlobalBan({ playerName, licenseId, discordId, steamId, reason, du
   const mins = Number(durationMinutes) || 0;
   const expiresAt = mins > 0 ? ts + Math.floor(mins * 60) : 0;
   const banCode = `ZNBAN-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const cleanServer = String(sourceServer || 'ZUNO STORE').trim();
+  const cleanKey = licenseKey ? String(licenseKey).trim().toUpperCase() : null;
 
   db.prepare(`
-    INSERT INTO global_bans (ban_code, player_name, license_id, discord_id, steam_id, reason, expires_at, active, banned_by, source_server, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-  `).run(banCode, String(playerName || 'Unknown'), lic, dis, stm, String(reason || 'Global Ban ZUNO STUDIO'), expiresAt, String(bannedBy), String(sourceServer), ts);
+    INSERT INTO global_bans (ban_code, player_name, license_id, discord_id, steam_id, reason, expires_at, active, banned_by, source_server, license_key, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+  `).run(banCode, String(playerName || 'Unknown'), lic, dis, stm, String(reason || 'Global Ban ZUNO STUDIO'), expiresAt, String(bannedBy), cleanServer, cleanKey, ts);
 
-  addAudit(bannedBy, 'global_ban.create', { banCode, playerName, licenseId: lic, discordId: dis, reason });
+  addAudit(bannedBy, 'global_ban.create', { banCode, playerName, licenseId: lic, discordId: dis, sourceServer: cleanServer, reason });
   return db.prepare('SELECT * FROM global_bans WHERE ban_code = ?').get(banCode);
+}
+
+function unbanByCustomer(banId, user) {
+  const row = db.prepare('SELECT * FROM global_bans WHERE id = ?').get(Number(banId));
+  if (!row) return { ok: false, error: 'Không tìm thấy bản ghi ban.' };
+  const userKeys = listUserKeys(user.id);
+  const ownedCodes = new Set(userKeys.map((k) => k.key_code));
+  const ownedServers = new Set(userKeys.map((k) => String(k.server_name || '').trim().toLowerCase()).filter(Boolean));
+  const matchKey = row.license_key && ownedCodes.has(row.license_key);
+  const matchServer = row.source_server && ownedServers.has(String(row.source_server).trim().toLowerCase());
+  if (!matchKey && !matchServer) {
+    return { ok: false, error: 'Bạn chỉ có quyền gỡ ban thuộc Server của mình.' };
+  }
+  db.prepare('UPDATE global_bans SET active = 0 WHERE id = ?').run(row.id);
+  addAudit(`${user.username} (${user.id})`, 'server_ban.remove', { ban_code: row.ban_code, source_server: row.source_server });
+  return { ok: true, message: `Đã gỡ ban ${row.ban_code} của server ${row.source_server || ''}` };
 }
 
 function unbanGlobal(id, actor) {
@@ -750,6 +844,7 @@ function checkGlobalBan({ license, discord, steam }) {
     reason: row.reason,
     expiresAt: row.expires_at,
     bannedBy: row.banned_by,
+    sourceServer: row.source_server || 'ZUNO STORE',
   };
 }
 
@@ -791,8 +886,12 @@ module.exports = {
   adminKeyAction,
   verifyLicenseKey,
   listGlobalBans,
+  listAllServerNames,
+  listUserServerBans,
+  updateKeyServerNameByCustomer,
   createGlobalBan,
   unbanGlobal,
+  unbanByCustomer,
   checkGlobalBan,
   getOverview,
   addAudit,

@@ -27,6 +27,7 @@
         <button class="nav-btn" data-scroll="team-section">Team</button>
         <button class="nav-btn" data-scroll="features-section">Dịch vụ</button>
         <button class="nav-btn hidden" data-tab="my-keys" id="tabMyKeys">Key của tôi</button>
+        <button class="nav-btn hidden" data-tab="my-bans" id="tabMyBans">Ban Server</button>
         <button class="nav-btn hidden" data-tab="admin-products" id="tabAdminProducts">Đăng Sản Phẩm</button>
         <button class="nav-btn hidden" data-tab="admin-team" id="tabAdminTeam">Đội ngũ Team</button>
         <button class="nav-btn hidden" data-tab="admin-keys" id="tabAdminKeys">Quản trị Key</button>
@@ -221,6 +222,7 @@
               <tr>
                 <th>Sản phẩm</th>
                 <th>Mã Key</th>
+                <th>Tên Server</th>
                 <th>Gói</th>
                 <th>Trạng thái</th>
                 <th>Hết hạn</th>
@@ -229,6 +231,84 @@
               </tr>
             </thead>
             <tbody id="myKeysBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- CUSTOMER SERVER BANS -->
+    <section id="view-my-bans" class="view">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">SERVER BAN PORTAL</div>
+          <h2>Danh Sách Ban Theo Tên Server Của Tôi</h2>
+          <p class="muted">Hiển thị toàn bộ người chơi bị ban thuộc các Server gắn với License Key của bạn.</p>
+        </div>
+        <button class="btn btn-sm btn-outline" id="refreshMyBansBtn">Làm mới</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Ban Người Chơi Trên Server Của Tôi</div>
+        <form id="myCreateBanForm" class="form-grid">
+          <div class="field">
+            <label>Chọn Server (theo Key)</label>
+            <select id="mcbKeySelect" required></select>
+          </div>
+          <div class="field">
+            <label>Tên người chơi</label>
+            <input type="text" id="mcbName" placeholder="VD: Cheater123" required />
+          </div>
+          <div class="field">
+            <label>License (license:...)</label>
+            <input type="text" id="mcbLicense" placeholder="license:xxxx..." />
+          </div>
+          <div class="field">
+            <label>Discord ID</label>
+            <input type="text" id="mcbDiscord" placeholder="123456789012345678" />
+          </div>
+          <div class="field">
+            <label>Steam Hex (steam:...)</label>
+            <input type="text" id="mcbSteam" placeholder="steam:1100001..." />
+          </div>
+          <div class="field">
+            <label>Thời hạn (phút, 0 = Vĩnh viễn)</label>
+            <input type="number" id="mcbDuration" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label>Lý do Ban</label>
+            <input type="text" id="mcbReason" placeholder="VD: Hack / Exploit" required />
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn btn-danger full-width">Ban Trên Server Này</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head wrap-gap">
+          <div class="panel-title">Lịch Sử Ban Của Server</div>
+          <div class="filter-bar">
+            <select id="myBanServerFilter">
+              <option value="">Tất cả Server của tôi</option>
+            </select>
+            <input type="text" id="myBanSearch" placeholder="Tìm mã ban, tên, license, Discord..." />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã Ban</th>
+                <th>Tên Server</th>
+                <th>Người chơi</th>
+                <th>Định danh</th>
+                <th>Lý do</th>
+                <th>Thời hạn</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="myBansBody"></tbody>
           </table>
         </div>
       </div>
@@ -509,7 +589,11 @@
           </div>
           <div class="field">
             <label>Tên khách hàng (tùy chọn)</label>
-            <input type="text" id="ckOwnerName" placeholder="VD: ZUNO Server" />
+            <input type="text" id="ckOwnerName" placeholder="VD: ZUNO Owner" />
+          </div>
+          <div class="field">
+            <label>Tên Server FiveM (gắn ban theo tên này)</label>
+            <input type="text" id="ckServerName" placeholder="VD: ZUNO CITY RP" />
           </div>
           <div class="field">
             <label>Ghi chú</label>
@@ -580,6 +664,10 @@
             <input type="text" id="cbName" placeholder="VD: Cheater123" required />
           </div>
           <div class="field">
+            <label>Tên Server phát lệnh Ban</label>
+            <input type="text" id="cbServer" placeholder="VD: ZUNO CITY RP (trống = ZUNO STORE WEB)" />
+          </div>
+          <div class="field">
             <label>License (license:...)</label>
             <input type="text" id="cbLicense" placeholder="license:xxxx..." />
           </div>
@@ -609,6 +697,9 @@
         <div class="panel-head wrap-gap">
           <div class="panel-title">Danh Sách Global Ban</div>
           <div class="filter-bar">
+            <select id="banServerFilter">
+              <option value="">Tất cả Server</option>
+            </select>
             <input type="text" id="banSearch" placeholder="Tìm mã ban, tên, license, Discord ID..." />
           </div>
         </div>

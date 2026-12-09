@@ -87,6 +87,7 @@ function switchTab(tab) {
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${tab}`));
 
   if (tab === 'my-keys') loadMyKeys();
+  if (tab === 'my-bans') loadMyBans();
   if (tab === 'admin-products') loadAdminProducts();
   if (tab === 'admin-team') loadAdminTeam();
   if (tab === 'admin-keys') {
@@ -237,6 +238,7 @@ async function loadMe() {
     });
 
     $('#tabMyKeys').classList.remove('hidden');
+    $('#tabMyBans').classList.remove('hidden');
     $('#heroLoginBtn').textContent = isAdmin ? 'Vào trang Quản trị Key' : 'Mở trang Key của tôi';
     $('#heroLoginBtn').href = '#';
     $('#heroLoginBtn').onclick = (e) => {
@@ -501,12 +503,12 @@ async function loadAdminProducts() {
 
 async function loadMyKeys() {
   const tbody = $('#myKeysBody');
-  tbody.innerHTML = '<tr><td colspan="7" class="muted">Đang tải...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="8" class="muted">Đang tải...</td></tr>';
   try {
     const data = await api('/api/my/keys');
     const keys = data.keys || [];
     if (!keys.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="muted">Bạn chưa có License Key nào. Hãy nhập mã key ở khung bên trên để kích hoạt.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="muted">Bạn chưa có License Key nào. Hãy nhập mã key ở khung bên trên để kích hoạt.</td></tr>';
       return;
     }
     tbody.innerHTML = keys.map((k) => {
@@ -516,6 +518,7 @@ async function loadMyKeys() {
         <tr>
           <td><strong>${esc(k.product_slug)}</strong></td>
           <td><span class="code-pill">${esc(k.key_code)}</span></td>
+          <td>${k.server_name ? `<strong>${esc(k.server_name)}</strong>` : '<span class="muted">Chưa đặt tên</span>'}</td>
           <td>${planBadge(k.plan)}</td>
           <td>${statusBadge(k.status)}</td>
           <td>${esc(formatUnix(k.expires_at))}</td>
@@ -523,6 +526,7 @@ async function loadMyKeys() {
           <td>
             <div class="action-group">
               <button class="btn btn-xs btn-outline" data-copy="${esc(k.key_code)}">Copy</button>
+              <button class="btn btn-xs btn-outline" data-set-srv="${k.id}" data-cur-srv="${esc(k.server_name || '')}">Tên Server</button>
               <button class="btn btn-xs btn-outline" data-my-reset="${k.id}">Reset IP (${used}/${max})</button>
             </div>
           </td>
@@ -530,7 +534,64 @@ async function loadMyKeys() {
       `;
     }).join('');
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="7" class="muted">${esc(err.message)}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="muted">${esc(err.message)}</td></tr>`;
+  }
+}
+
+async function loadMyBans() {
+  const tbody = $('#myBansBody');
+  const filterSel = $('#myBanServerFilter');
+  const selectedServer = filterSel.value;
+  const params = new URLSearchParams({
+    search: $('#myBanSearch').value.trim(),
+    server: selectedServer,
+  });
+  tbody.innerHTML = '<tr><td colspan="8" class="muted">Đang tải...</td></tr>';
+  try {
+    const data = await api(`/api/my/bans?${params.toString()}`);
+    const servers = data.servers || [];
+    const keys = (data.keys || []).filter((k) => k.status === 'active');
+
+    filterSel.innerHTML = '<option value="">Tất cả Server của tôi</option>' +
+      servers.map((s) => `<option value="${esc(s)}" ${s === selectedServer ? 'selected' : ''}>${esc(s)}</option>`).join('');
+
+    const keySel = $('#mcbKeySelect');
+    if (!keys.length) {
+      keySel.innerHTML = '<option value="">Bạn chưa có Key đang hoạt động</option>';
+    } else {
+      keySel.innerHTML = keys.map((k) => {
+        const label = k.server_name ? `${k.server_name} (${k.key_code})` : `Chưa đặt tên Server (${k.key_code})`;
+        return `<option value="${esc(k.key_code)}">${esc(label)}</option>`;
+      }).join('');
+    }
+
+    const bans = data.bans || [];
+    if (!bans.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="muted">Chưa có lệnh Ban nào thuộc Server của bạn.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = bans.map((b) => `
+      <tr>
+        <td><span class="code-pill">${esc(b.ban_code)}</span></td>
+        <td><strong>${esc(b.source_server || '—')}</strong></td>
+        <td><strong>${esc(b.player_name)}</strong></td>
+        <td>
+          <div class="id-stack">
+            ${b.license_id ? `<span>${esc(b.license_id)}</span>` : ''}
+            ${b.discord_id ? `<span>discord:${esc(b.discord_id.replace(/^discord:/, ''))}</span>` : ''}
+            ${b.steam_id ? `<span>${esc(b.steam_id)}</span>` : ''}
+          </div>
+        </td>
+        <td>${esc(b.reason)}</td>
+        <td>${esc(formatUnix(b.expires_at))}</td>
+        <td>${b.active ? '<span class="badge badge-banned">Đang Ban</span>' : '<span class="badge badge-unbanned">Đã gỡ</span>'}</td>
+        <td>
+          ${b.active ? `<button class="btn btn-xs btn-outline" data-my-unban="${b.id}">Gỡ Ban</button>` : '<span class="muted">—</span>'}
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="8" class="muted">${esc(err.message)}</td></tr>`;
   }
 }
 
@@ -620,10 +681,19 @@ async function loadAdminKeys() {
 
 async function loadAdminBans() {
   const tbody = $('#adminBansBody');
-  const q = encodeURIComponent($('#banSearch').value.trim());
+  const srvSel = $('#banServerFilter');
+  const selectedSrv = srvSel.value;
+  const params = new URLSearchParams({
+    search: $('#banSearch').value.trim(),
+    server: selectedSrv,
+  });
   tbody.innerHTML = '<tr><td colspan="8" class="muted">Đang tải...</td></tr>';
   try {
-    const data = await api(`/api/admin/bans?search=${q}`);
+    const data = await api(`/api/admin/bans?${params.toString()}`);
+    const servers = data.servers || [];
+    srvSel.innerHTML = '<option value="">Tất cả Server</option>' +
+      servers.map((s) => `<option value="${esc(s)}" ${s === selectedSrv ? 'selected' : ''}>${esc(s)}</option>`).join('');
+
     const bans = data.bans || [];
     if (!bans.length) {
       tbody.innerHTML = '<tr><td colspan="8" class="muted">Chưa có bản ghi Global Ban nào.</td></tr>';
@@ -711,6 +781,7 @@ function bindEvents() {
           count: Number($('#ckCount').value || 1),
           ownerDiscordId: $('#ckDiscordId').value.trim() || null,
           ownerName: $('#ckOwnerName').value.trim() || null,
+          serverName: $('#ckServerName').value.trim() || null,
           note: $('#ckNote').value.trim(),
         }),
       });
@@ -815,6 +886,7 @@ function bindEvents() {
         method: 'POST',
         body: JSON.stringify({
           playerName: $('#cbName').value.trim(),
+          sourceServer: $('#cbServer').value.trim(),
           licenseId: $('#cbLicense').value.trim(),
           discordId: $('#cbDiscord').value.trim(),
           steamId: $('#cbSteam').value.trim(),
@@ -831,9 +903,65 @@ function bindEvents() {
     }
   });
 
+  $('#myCreateBanForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/my/bans/create', {
+        method: 'POST',
+        body: JSON.stringify({
+          licenseKey: $('#mcbKeySelect').value,
+          playerName: $('#mcbName').value.trim(),
+          licenseId: $('#mcbLicense').value.trim(),
+          discordId: $('#mcbDiscord').value.trim(),
+          steamId: $('#mcbSteam').value.trim(),
+          durationMinutes: Number($('#mcbDuration').value || 0),
+          reason: $('#mcbReason').value.trim(),
+        }),
+      });
+      $('#myCreateBanForm').reset();
+      toast('Đã tạo lệnh Ban cho Server của bạn!');
+      loadMyBans();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
   document.body.addEventListener('click', async (e) => {
     const copyBtn = e.target.closest('[data-copy]');
     if (copyBtn) return copyText(copyBtn.dataset.copy);
+
+    const setSrvBtn = e.target.closest('[data-set-srv]');
+    if (setSrvBtn) {
+      const nextName = prompt('Nhập Tên Server FiveM cho Key này:', setSrvBtn.dataset.curSrv || '');
+      if (!nextName || !nextName.trim()) return;
+      try {
+        await api('/api/my/server-name', {
+          method: 'POST',
+          body: JSON.stringify({ id: Number(setSrvBtn.dataset.setSrv), serverName: nextName.trim() }),
+        });
+        toast('Đã cập nhật Tên Server cho Key!');
+        loadMyKeys();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
+    const myUnbanBtn = e.target.closest('[data-my-unban]');
+    if (myUnbanBtn) {
+      if (!confirm('Xác nhận gỡ Ban trên Server của bạn?')) return;
+      try {
+        const res = await api('/api/my/bans/unban', {
+          method: 'POST',
+          body: JSON.stringify({ id: Number(myUnbanBtn.dataset.myUnban) }),
+        });
+        toast(res.message || 'Đã gỡ Ban');
+        loadMyBans();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
 
     const myResetBtn = e.target.closest('[data-my-reset]');
     if (myResetBtn) {
@@ -974,8 +1102,12 @@ function bindEvents() {
   $('#keyFilterPlan').addEventListener('change', loadAdminKeys);
   $('#keyFilterStatus').addEventListener('change', loadAdminKeys);
   $('#banSearch').addEventListener('input', loadAdminBans);
+  $('#banServerFilter').addEventListener('change', loadAdminBans);
+  $('#myBanSearch').addEventListener('input', loadMyBans);
+  $('#myBanServerFilter').addEventListener('change', loadMyBans);
 
   $('#refreshMyKeysBtn').addEventListener('click', loadMyKeys);
+  $('#refreshMyBansBtn').addEventListener('click', loadMyBans);
   $('#refreshAdminBtn').addEventListener('click', () => { loadAdminOverview(); loadAdminKeys(); });
   $('#refreshBansBtn').addEventListener('click', loadAdminBans);
   $('#refreshAuditBtn').addEventListener('click', loadAdminOverview);

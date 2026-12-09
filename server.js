@@ -388,7 +388,12 @@ function authorizeFiveMServer(req, body) {
     serverName: body.serverName || '',
   });
   if (!check.valid) return { ok: false, error: check.reason };
-  return { ok: true, license: check, serverName: body.serverName || check.boundIp || 'FiveM Server' };
+  return {
+    ok: true,
+    license: check,
+    licenseKey: check.keyCode || licenseKey,
+    serverName: check.serverName || body.serverName || check.boundIp || 'FiveM Server',
+  };
 }
 
 async function handleRequest(req, res) {
@@ -536,6 +541,7 @@ async function handleRequest(req, res) {
         durationMinutes: body.durationMinutes || 0,
         bannedBy: body.bannedBy || auth.serverName,
         sourceServer: auth.serverName,
+        licenseKey: auth.licenseKey || null,
       });
       return sendJson(res, 200, { ok: true, ban: created });
     }
@@ -555,6 +561,45 @@ async function handleRequest(req, res) {
       if (method === 'POST' && pathname === '/api/my/reset-ip') {
         const body = await readJsonBody(req);
         const r = store.resetKeyIpByCustomer(body.id, sess.user);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'POST' && pathname === '/api/my/server-name') {
+        const body = await readJsonBody(req);
+        const r = store.updateKeyServerNameByCustomer(body.id, body.serverName, sess.user);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'GET' && pathname === '/api/my/bans') {
+        const r = store.listUserServerBans(sess.user.id, {
+          search: parsed.searchParams.get('search') || '',
+          serverName: parsed.searchParams.get('server') || '',
+        });
+        return sendJson(res, 200, { ok: true, ...r });
+      }
+      if (method === 'POST' && pathname === '/api/my/bans/create') {
+        const body = await readJsonBody(req);
+        const myKeys = store.listUserKeys(sess.user.id).filter((k) => k.status === 'active');
+        const chosenKey = myKeys.find((k) => k.key_code === body.licenseKey)
+          || myKeys.find((k) => k.server_name && body.serverName && k.server_name.toLowerCase() === String(body.serverName).toLowerCase())
+          || myKeys[0];
+        if (!chosenKey) return sendJson(res, 403, { ok: false, error: 'Bạn cần có ít nhất 1 License Key đang hoạt động.' });
+        const srvName = chosenKey.server_name || String(body.serverName || '').trim();
+        if (!srvName) return sendJson(res, 400, { ok: false, error: 'Key của bạn chưa gắn Tên Server. Hãy đặt Tên Server trong mục Key của tôi trước.' });
+        const ban = store.createGlobalBan({
+          playerName: body.playerName,
+          licenseId: body.licenseId,
+          discordId: body.discordId,
+          steamId: body.steamId,
+          reason: body.reason,
+          durationMinutes: body.durationMinutes,
+          bannedBy: `${sess.user.username} (${srvName})`,
+          sourceServer: srvName,
+          licenseKey: chosenKey.key_code,
+        });
+        return sendJson(res, 200, { ok: true, ban });
+      }
+      if (method === 'POST' && pathname === '/api/my/bans/unban') {
+        const body = await readJsonBody(req);
+        const r = store.unbanByCustomer(body.id, sess.user);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
     }
@@ -585,6 +630,7 @@ async function handleRequest(req, res) {
           count: body.count,
           ownerDiscordId: body.ownerDiscordId || null,
           ownerName: body.ownerName || null,
+          serverName: body.serverName || null,
           note: body.note || '',
           createdBy: actor,
         });
@@ -596,7 +642,11 @@ async function handleRequest(req, res) {
         return sendJson(res, r.ok ? 200 : 400, r);
       }
       if (method === 'GET' && pathname === '/api/admin/bans') {
-        return sendJson(res, 200, { ok: true, bans: store.listGlobalBans(parsed.searchParams.get('search') || '') });
+        const bans = store.listGlobalBans(
+          parsed.searchParams.get('search') || '',
+          parsed.searchParams.get('server') || ''
+        );
+        return sendJson(res, 200, { ok: true, bans, servers: store.listAllServerNames() });
       }
       if (method === 'POST' && pathname === '/api/admin/bans/create') {
         const body = await readJsonBody(req);
@@ -608,7 +658,8 @@ async function handleRequest(req, res) {
           reason: body.reason,
           durationMinutes: body.durationMinutes,
           bannedBy: actor,
-          sourceServer: 'ZUNO STORE WEB',
+          sourceServer: String(body.sourceServer || '').trim() || 'ZUNO STORE WEB',
+          licenseKey: body.licenseKey || null,
         });
         return sendJson(res, 200, { ok: true, ban });
       }
