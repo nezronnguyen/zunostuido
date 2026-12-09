@@ -292,15 +292,16 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
   };
 
   if (customTarget && String(customTarget).trim()) {
-    pushTarget('Kênh chỉ định', customTarget, false);
+    pushTarget('Kênh chỉ định', customTarget, true);
   }
 
   for (const ch of rawList) {
     if (ch === 'auto_category') {
       const catKey = product.category || 'dev-script';
-      pushTarget(`Mục ${catKey}`, webhooks[catKey] || webhooks.video_scripts || '', catKey === 'video_scripts');
+      pushTarget(`Mục ${catKey}`, webhooks[catKey] || webhooks.video_scripts || '', true);
     } else {
-      pushTarget(ch, webhooks[ch] || '', ch === 'video_scripts');
+      const isForumChannel = ch !== 'announcement' && ch !== 'news';
+      pushTarget(ch, webhooks[ch] || '', isForumChannel);
     }
   }
 
@@ -516,83 +517,96 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
         const primaryBotPayload = isPartnerServer
           ? { embeds: [partnerEmbed], components: partnerButtons }
           : v2Payload;
+        const fallbackBotPayload = isPartnerServer
+          ? { embeds: [partnerEmbed] }
+          : { embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] };
+        const threadTitle = String(product.name || 'ZUNO Resource').slice(0, 100);
 
-        let resp = await fetch(`https://discord.com/api/v10/channels/${item.target}/messages`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(primaryBotPayload),
-        });
+        const sendForumPost = async () => {
+          let r = await fetch(`https://discord.com/api/v10/channels/${item.target}/threads`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ name: threadTitle, message: primaryBotPayload }),
+          });
+          if (!r.ok) {
+            r = await fetch(`https://discord.com/api/v10/channels/${item.target}/threads`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ name: threadTitle, message: fallbackBotPayload }),
+            });
+          }
+          return r;
+        };
+
+        const sendTextMsg = async () => {
+          let r = await fetch(`https://discord.com/api/v10/channels/${item.target}/messages`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(primaryBotPayload),
+          });
+          if (!r.ok && r.status === 400) {
+            const txt = await r.clone().text().catch(() => '');
+            if (txt.includes('50008') || txt.includes('220001') || txt.toLowerCase().includes('non-text') || txt.toLowerCase().includes('forum')) {
+              return sendForumPost();
+            }
+            r = await fetch(`https://discord.com/api/v10/channels/${item.target}/messages`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(fallbackBotPayload),
+            });
+          }
+          return r;
+        };
+
+        let resp = item.isForumHint ? await sendForumPost() : await sendTextMsg();
+        if (!resp.ok && item.isForumHint) {
+          // If user pasted a Text channel ID into a Forum-hint slot, fall back to regular text message
+          const tErr = await resp.clone().text().catch(() => '');
+          if (resp.status === 400 && !tErr.includes('50008')) {
+            const textRetry = await sendTextMsg();
+            if (textRetry.ok) resp = textRetry;
+          }
+        }
         if (resp.ok) {
           results.push({ channel: item.label, ok: true });
         } else {
           const errText = await resp.text().catch(() => '');
-          if (resp.status === 400 && (errText.includes('220001') || errText.toLowerCase().includes('forum'))) {
-            let threadResp = await fetch(`https://discord.com/api/v10/channels/${item.target}/threads`, {
-              method: 'POST',
-              headers,
-              body: JSON.stringify({
-                name: String(product.name || 'ZUNO Resource').slice(0, 100),
-                message: primaryBotPayload,
-              }),
-            });
-            if (!threadResp.ok) {
-              threadResp = await fetch(`https://discord.com/api/v10/channels/${item.target}/threads`, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({
-                  name: String(product.name || 'ZUNO Resource').slice(0, 100),
-                  message: isPartnerServer
-                    ? { embeds: [partnerEmbed] }
-                    : { embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] },
-                }),
-              });
-            }
-            if (threadResp.ok) {
-              results.push({ channel: item.label, ok: true });
-            } else {
-              const tErr = await threadResp.text().catch(() => '');
-              results.push({ channel: item.label, ok: false, error: `Discord Forum trả mã ${threadResp.status}: ${tErr.slice(0, 140)}` });
-            }
-          } else {
-            resp = await fetch(`https://discord.com/api/v10/channels/${item.target}/messages`, {
-              method: 'POST',
-              headers,
-              body: JSON.stringify(isPartnerServer
-                ? { embeds: [partnerEmbed] }
-                : { embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] }),
-            });
-            if (resp.ok) {
-              results.push({ channel: item.label, ok: true });
-            } else {
-              const e2 = await resp.text().catch(() => '');
-              results.push({ channel: item.label, ok: false, error: `Discord Channel trả mã ${resp.status}: ${e2.slice(0, 140)}` });
-            }
-          }
+          results.push({ channel: item.label, ok: false, error: `Discord Channel trả mã ${resp.status}: ${errText.slice(0, 140)}` });
         }
       } else if (isValidHttpUrl(item.target)) {
         const sep = item.target.includes('?') ? '&' : '?';
-        const whPrimary = isPartnerServer
-          ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, embeds: [partnerEmbed], components: partnerButtons }
-          : { username: 'ZUNO STUDIO', ...v2Payload };
-        if (item.isForumHint) {
-          whPrimary.thread_name = String(product.name || 'ZUNO Resource').slice(0, 100);
-        }
+        const threadTitle = String(product.name || 'ZUNO Resource').slice(0, 100);
+        const buildWh = (useV2, withThread) => {
+          const obj = useV2
+            ? (isPartnerServer
+              ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, embeds: [partnerEmbed], components: partnerButtons }
+              : { username: 'ZUNO STUDIO', ...v2Payload })
+            : (isPartnerServer
+              ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, embeds: [partnerEmbed] }
+              : { username: 'ZUNO STUDIO', embeds: [fallbackEmbed] });
+          if (withThread) obj.thread_name = threadTitle;
+          return obj;
+        };
+
         let resp = await fetch(`${item.target}${sep}wait=true&with_components=true`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(whPrimary),
+          body: JSON.stringify(buildWh(true, item.isForumHint)),
         });
         if (!resp.ok) {
-          const whFallback = isPartnerServer
-            ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, embeds: [partnerEmbed] }
-            : { username: 'ZUNO STUDIO', embeds: [fallbackEmbed] };
-          if (item.isForumHint) {
-            whFallback.thread_name = String(product.name || 'ZUNO Resource').slice(0, 100);
-          }
+          // Try Embed with thread_name (for Forum user-created webhook)
           resp = await fetch(`${item.target}${sep}wait=true`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(whFallback),
+            body: JSON.stringify(buildWh(false, item.isForumHint)),
+          });
+        }
+        if (!resp.ok && item.isForumHint) {
+          // If webhook actually points to a Text channel, retry without thread_name
+          resp = await fetch(`${item.target}${sep}wait=true`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildWh(false, false)),
           });
         }
         if (!resp.ok) {
