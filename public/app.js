@@ -266,10 +266,10 @@ function buildResourceGridCard(p) {
   const fwText = (p.frameworks && p.frameworks.length) ? p.frameworks[0] : '';
 
   return `
-    <article class="res-card">
+    <article class="res-card" data-open-resource="${p.id}">
       <div class="res-thumb">
         <span class="res-corner-tag">${esc(cornerTag)}</span>
-        ${p.video_url ? `<button type="button" class="res-play-btn" data-video-url="${esc(p.video_url)}" data-video-title="${esc(p.name)}">▶ Demo</button>` : ''}
+        ${p.video_url ? `<button type="button" class="res-play-btn" data-open-resource="${p.id}">▶ Demo</button>` : ''}
         ${thumbHtml}
       </div>
       <div class="res-body">
@@ -281,11 +281,92 @@ function buildResourceGridCard(p) {
         </div>
         <div class="res-footer">
           ${badgeHtml}
-          <a href="${esc(state.discordInvite)}" target="_blank" rel="noopener" class="res-ticket-link">🎫 Ticket</a>
+          <span class="res-ticket-link">Xem chi tiết →</span>
         </div>
       </div>
     </article>
   `;
+}
+
+let activeResourceModalProduct = null;
+
+function setResourceModalMedia(mode, p) {
+  const stage = $('#resModalStage');
+  if (!stage || !p) return;
+  if (mode === 'video' && p.video_url) {
+    stage.innerHTML = getVideoEmbedHtml(p.video_url);
+  } else if (p.image_url) {
+    stage.innerHTML = `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" class="res-stage-img" />`;
+  } else {
+    stage.innerHTML = '<img src="/assets/badge.png" alt="ZUNO STUDIO" style="width:120px;height:120px;opacity:.85" />';
+  }
+  $$('#resModalThumbs .res-thumb-btn').forEach((b) => b.classList.toggle('active', b.dataset.mediaMode === mode));
+}
+
+function openResourceDetailModal(productId) {
+  const p = state.products.find((x) => Number(x.id) === Number(productId));
+  if (!p) return;
+  activeResourceModalProduct = p;
+
+  const normCat = normalizeResourceGroup(p.category);
+  const cornerTag = (p.badge_label && p.badge_label.trim())
+    ? p.badge_label.trim().toUpperCase()
+    : (CORNER_TAG_BY_CAT[normCat] || 'RESOURCE');
+
+  $('#resModalBadge').textContent = cornerTag;
+  $('#resModalTitle').textContent = p.name || '';
+  $('#resModalDesc').textContent = p.description || '';
+  $('#resModalDate').textContent = formatShortDate(p.created_at);
+  $('#resModalFws').innerHTML = (p.frameworks || []).slice(0, 3).map((fw) => `<span class="fw-tag">${esc(fw)}</span>`).join('');
+
+  const priceVal = String(p.price_lifetime || '').trim();
+  const isFree = isFreeResource(p);
+  if (isFree) {
+    $('#resModalPriceBox').innerHTML = '<span class="res-modal-price-val free">FREE</span><span class="res-modal-price-sub">Miễn phí • Nhận tại Discord</span>';
+  } else if (priceVal) {
+    $('#resModalPriceBox').innerHTML = `<span class="res-modal-price-val">${esc(priceVal)}</span><span class="res-modal-price-sub">Bán đứt • Mua 1 lần</span>`;
+  } else {
+    $('#resModalPriceBox').innerHTML = '<span class="res-modal-price-val" style="font-size:16px">🎫 Báo giá qua Ticket</span><span class="res-modal-price-sub">Bán đứt / Custom</span>';
+  }
+
+  $('#resModalDiscordBtn').href = state.discordInvite;
+  const vLink = $('#resModalVideoLink');
+  if (p.video_url) {
+    vLink.href = p.video_url;
+    vLink.classList.remove('hidden');
+  } else {
+    vLink.classList.add('hidden');
+  }
+
+  const feats = p.features || [];
+  const fWrap = $('#resModalFeaturesWrap');
+  if (feats.length) {
+    $('#resModalFeatures').innerHTML = feats.map((f) => `<li>${esc(f)}</li>`).join('');
+    fWrap.classList.remove('hidden');
+  } else {
+    fWrap.classList.add('hidden');
+  }
+
+  // Build thumbnail switcher (Video + Image)
+  const thumbs = [];
+  if (p.video_url) {
+    thumbs.push('<button type="button" class="res-thumb-btn" data-media-mode="video" title="Xem Video Demo">▶</button>');
+  }
+  if (p.image_url) {
+    thumbs.push(`<button type="button" class="res-thumb-btn" data-media-mode="image" title="Xem ảnh bìa"><img src="${esc(p.image_url)}" alt="" /></button>`);
+  }
+  const thumbsEl = $('#resModalThumbs');
+  thumbsEl.innerHTML = thumbs.join('');
+  thumbsEl.classList.toggle('hidden', thumbs.length === 0);
+
+  setResourceModalMedia(p.video_url ? 'video' : 'image', p);
+  $('#resourceDetailModal').classList.remove('hidden');
+}
+
+function closeResourceDetailModal() {
+  $('#resourceDetailModal').classList.add('hidden');
+  $('#resModalStage').innerHTML = '';
+  activeResourceModalProduct = null;
 }
 
 function renderProducts() {
@@ -1116,6 +1197,18 @@ function bindEvents() {
   });
 
   document.body.addEventListener('click', async (e) => {
+    const openResEl = e.target.closest('[data-open-resource]');
+    if (openResEl) {
+      openResourceDetailModal(openResEl.dataset.openResource);
+      return;
+    }
+
+    const mediaThumbBtn = e.target.closest('#resModalThumbs .res-thumb-btn');
+    if (mediaThumbBtn && activeResourceModalProduct) {
+      setResourceModalMedia(mediaThumbBtn.dataset.mediaMode, activeResourceModalProduct);
+      return;
+    }
+
     const videoBtn = e.target.closest('[data-video-url]');
     if (videoBtn) {
       openVideoModal(videoBtn.dataset.videoUrl, videoBtn.dataset.videoTitle || '');
@@ -1307,6 +1400,21 @@ function bindEvents() {
   $('#refreshAdminBtn').addEventListener('click', () => { loadAdminOverview(); loadAdminKeys(); });
   $('#refreshBansBtn').addEventListener('click', loadAdminBans);
   $('#refreshAuditBtn').addEventListener('click', loadAdminOverview);
+
+  const closeResBtn = $('#closeResModalBtn');
+  if (closeResBtn) closeResBtn.addEventListener('click', closeResourceDetailModal);
+  const resModal = $('#resourceDetailModal');
+  if (resModal) {
+    resModal.addEventListener('click', (e) => {
+      if (e.target === resModal) closeResourceDetailModal();
+    });
+  }
+  const copyResNameBtn = $('#resModalCopyNameBtn');
+  if (copyResNameBtn) {
+    copyResNameBtn.addEventListener('click', () => {
+      if (activeResourceModalProduct) copyText(activeResourceModalProduct.name);
+    });
+  }
 
   const closeModal = () => $('#keysModal').classList.add('hidden');
   $('#closeModalBtn').addEventListener('click', closeModal);
