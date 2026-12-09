@@ -1,7 +1,7 @@
 {
   "version": 2,
   "rewrites": [
-    { "source": "/auth/:path*", "destination": "/api/index?__path=/auth/:path*" },
-    { "source": "/api/:path*", "destination": "/api/index?__path=/api/:path*" }
+    { "source": "/auth/(.*)", "destination": "/api/index?__path=/auth/$1" },
+    { "source": "/api/((?!index).*)", "destination": "/api/index?__path=/api/$1" }
   ]
 }
