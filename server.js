@@ -30,6 +30,12 @@ const DISCORD_CLIENT_SECRET = (process.env.DISCORD_CLIENT_SECRET || '').trim();
 const DISCORD_BOT_TOKEN = (process.env.DISCORD_BOT_TOKEN || '').trim();
 const DISCORD_GUILD_ID = (process.env.DISCORD_GUILD_ID || '1577378059554791484').trim();
 const DISCORD_TEAM_ROLE_ID = (process.env.DISCORD_TEAM_ROLE_ID || '1580239102601597060').trim();
+const DISCORD_ROLE_CONFIG = [
+  { id: '1580239953101594806', fallbackName: 'Dev', color: 'sky', specialty: 'Dev Script FiveM • Server • Launcher', priority: 1 },
+  { id: '1580239987130241105', fallbackName: 'Designer', color: 'purple', specialty: 'Design Map MLO • Clothing • Decal Xe • Vũ Khí', priority: 2 },
+  { id: '1580240014875430932', fallbackName: 'Support', color: 'green', specialty: 'Hỗ trợ Ticket & Chăm sóc khách hàng', priority: 3 },
+];
+const ALL_TEAM_ROLE_IDS = new Set([DISCORD_TEAM_ROLE_ID, ...DISCORD_ROLE_CONFIG.map((r) => r.id)].filter(Boolean));
 const DISCORD_INVITE = (process.env.DISCORD_INVITE || 'https://discord.gg/Bfd8FbmWSB').trim();
 const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')).trim();
 const INTERNAL_API_KEY = (process.env.INTERNAL_API_KEY || '').trim();
@@ -182,20 +188,32 @@ async function fetchDiscordTeamMembers(force = false) {
     const roleMap = new Map(roles.map((r) => [String(r.id), r]));
 
     const teamMembers = rawMembers
-      .filter((m) => m && m.user && !m.user.bot && Array.isArray(m.roles) && m.roles.includes(DISCORD_TEAM_ROLE_ID))
+      .filter((m) => m && m.user && !m.user.bot && Array.isArray(m.roles) && m.roles.some((rid) => ALL_TEAM_ROLE_IDS.has(String(rid))))
       .map((m) => {
         const u = m.user;
+        const memberRoleSet = new Set(m.roles.map(String));
+        const matchedDeptRoles = DISCORD_ROLE_CONFIG
+          .filter((cfg) => memberRoleSet.has(cfg.id))
+          .sort((a, b) => a.priority - b.priority);
+
         const memberRoles = m.roles
           .map((rid) => roleMap.get(String(rid)))
           .filter((r) => r && r.id !== DISCORD_GUILD_ID)
           .sort((a, b) => (b.position || 0) - (a.position || 0));
 
-        const topRole = memberRoles[0] || roleMap.get(DISCORD_TEAM_ROLE_ID) || { name: 'ZUNO Team', color: 0, position: 0 };
-        const coloredRole = memberRoles.find((r) => r.color && r.color !== 0) || topRole;
-        const otherRoles = memberRoles
-          .filter((r) => r.id !== topRole.id && r.id !== DISCORD_TEAM_ROLE_ID)
-          .slice(0, 3)
-          .map((r) => r.name);
+        const primaryDept = matchedDeptRoles[0] || null;
+        const primaryDiscordRole = primaryDept
+          ? (roleMap.get(primaryDept.id) || { name: primaryDept.fallbackName, color: 0, position: 0 })
+          : (memberRoles[0] || roleMap.get(DISCORD_TEAM_ROLE_ID) || { name: 'ZUNO Team', color: 0, position: 0 });
+
+        const coloredRole = (primaryDiscordRole.color && primaryDiscordRole.color !== 0)
+          ? primaryDiscordRole
+          : (memberRoles.find((r) => r.color && r.color !== 0) || primaryDiscordRole);
+
+        const extraBadges = matchedDeptRoles.slice(1).map((cfg) => (roleMap.get(cfg.id)?.name || cfg.fallbackName));
+        const specialtyText = primaryDept
+          ? (extraBadges.length ? `${extraBadges.join(' • ')} • ${primaryDept.specialty}` : primaryDept.specialty)
+          : (memberRoles.filter((r) => r.id !== primaryDiscordRole.id && r.id !== DISCORD_TEAM_ROLE_ID).slice(0, 3).map((r) => r.name).join(' • ') || 'Thành viên chính thức ZUNO STUDIO');
 
         let avatarUrl = '';
         if (m.avatar) {
@@ -206,16 +224,19 @@ async function fetchDiscordTeamMembers(force = false) {
           avatarUrl = 'https://cdn.discordapp.com/embed/avatars/0.png';
         }
 
+        const topPosition = memberRoles[0]?.position || 0;
+        const deptPriority = primaryDept ? primaryDept.priority : 9;
+
         return {
           id: `discord-${u.id}`,
           name: m.nick || u.global_name || u.username,
           discord_tag: `@${u.username}`,
-          role: topRole.name,
-          role_color: 'sky',
+          role: primaryDiscordRole.name,
+          role_color: primaryDept ? primaryDept.color : 'gold',
           role_hex: intToHexColor(coloredRole.color),
-          specialty: otherRoles.length ? otherRoles.join(' • ') : 'Thành viên chính thức ZUNO STUDIO',
+          specialty: specialtyText,
           avatar_url: avatarUrl,
-          sort_order: -(topRole.position || 0),
+          sort_order: deptPriority * 1000 - topPosition,
           from_discord: true,
         };
       })
