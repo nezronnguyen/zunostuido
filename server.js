@@ -229,6 +229,7 @@ async function fetchDiscordTeamMembers(force = false) {
 
         return {
           id: `discord-${u.id}`,
+          discord_id: String(u.id),
           name: m.nick || u.global_name || u.username,
           discord_tag: `@${u.username}`,
           role: primaryDiscordRole.name,

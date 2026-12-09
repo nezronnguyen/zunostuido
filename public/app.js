@@ -262,12 +262,18 @@ async function loadProducts() {
   renderProducts();
 }
 
-function renderTeamMarquee() {
+function renderTeamMarquee(meta = {}) {
   const track = $('#teamMarqueeTrack');
-  if (!track) return;
+  const marquee = track ? track.parentElement : null;
+  if (!track || !marquee) return;
   const members = state.team || [];
   if (!members.length) {
-    track.innerHTML = '';
+    track.style.animation = 'none';
+    track.style.width = '100%';
+    const msg = meta.discordError
+      ? `⚠️ Lỗi đồng bộ Discord Team: ${esc(meta.discordError)}`
+      : 'Chưa gắn <code>DISCORD_BOT_TOKEN</code> trên Vercel để tự động hiện các tài khoản Discord có Role Team / Dev / Designer / Support.';
+    track.innerHTML = `<div class="team-empty-notice">${msg}</div>`;
     return;
   }
   const makeCard = (m) => {
@@ -280,8 +286,12 @@ function renderTeamMarquee() {
     const customStyle = hex
       ? ` style="--role-accent:${hex};--role-glow:${hex}44;--role-text:${hex};--role-bg:${hex}22;--role-border:${hex}77;"`
       : '';
+    const profileUrl = m.discord_id
+      ? `https://discord.com/users/${encodeURIComponent(m.discord_id)}`
+      : state.discordInvite;
+    const dmLabel = m.discord_id ? '💬 Nhắn tin riêng (IB Discord)' : '💬 Liên hệ qua Discord';
     return `
-      <div class="team-card role-${color}"${customStyle}>
+      <a href="${esc(profileUrl)}" target="_blank" rel="noopener" class="team-card role-${color}"${customStyle} title="Bấm để mở trang cá nhân Discord và nhắn tin riêng">
         <div class="team-card-head">
           ${avatarHtml}
           <div>
@@ -291,13 +301,21 @@ function renderTeamMarquee() {
         </div>
         <span class="team-role-badge">${esc(m.role)}</span>
         ${m.specialty ? `<p class="team-specialty">${esc(m.specialty)}</p>` : ''}
-      </div>
+        <div class="team-dm-hint"><span>${dmLabel}</span><span>→</span></div>
+      </a>
     `;
   };
-  const cardsHtml = members.map(makeCard).join('');
-  // Duplicate track so translateX(-50%) loops seamlessly
+
+  // Ensure enough cards for a smooth continuous marquee loop
+  let baseList = [...members];
+  while (baseList.length < 6) {
+    baseList = baseList.concat(members);
+  }
+  const cardsHtml = baseList.map(makeCard).join('');
+  track.style.width = 'max-content';
+  track.style.animation = '';
   track.innerHTML = cardsHtml + cardsHtml;
-  const duration = Math.max(18, members.length * 5);
+  const duration = Math.max(20, baseList.length * 4.5);
   track.style.animationDuration = `${duration}s`;
 }
 
@@ -305,7 +323,7 @@ async function loadTeam() {
   try {
     const data = await api('/api/team');
     state.team = data.members || [];
-    renderTeamMarquee();
+    renderTeamMarquee(data);
   } catch {
     // ignore public team load errors
   }
@@ -328,6 +346,7 @@ function fillTeamForm(m) {
   $('#tfRoleColor').value = m.role_color || 'sky';
   $('#tfSpecialty').value = m.specialty || '';
   $('#tfAvatar').value = m.avatar_url || '';
+  $('#tfDiscordId').value = m.discord_id || '';
   $('#tfDiscordTag').value = m.discord_tag || '';
   $('#tfOrder').value = String(m.sort_order ?? 10);
   $('#teamFormTitle').textContent = `Đang chỉnh sửa: ${m.name}`;
@@ -754,6 +773,7 @@ function bindEvents() {
       role_color: $('#tfRoleColor').value,
       specialty: $('#tfSpecialty').value.trim(),
       avatar_url: $('#tfAvatar').value.trim(),
+      discord_id: $('#tfDiscordId').value.trim(),
       discord_tag: $('#tfDiscordTag').value.trim(),
       sort_order: Number($('#tfOrder').value || 10),
     };

@@ -56,6 +56,7 @@ db.exec(`
     specialty TEXT NOT NULL DEFAULT '',
     avatar_url TEXT NOT NULL DEFAULT '',
     discord_tag TEXT NOT NULL DEFAULT '',
+    discord_id TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1
   );
@@ -249,23 +250,10 @@ for (const item of DEFAULT_PRODUCTS) {
 db.prepare("UPDATE products SET category = 'security', pricing_type = 'subscription' WHERE slug IN ('zn-playpass', 'zn-anticheat', 'zn-fullpack')").run();
 db.prepare("UPDATE products SET pricing_type = 'resource', price_month = '', price_year = '', price_lifetime = '' WHERE slug IN ('dev-script-fivem', 'server-launcher-fivem', 'design-map-mlo', 'pack-clothing-custom', 'decal-xe-livery', 'vu-khi-gta5-custom') AND price_lifetime LIKE 'Từ %'").run();
 
-// Seed default ZUNO STUDIO team members if empty
-const teamCount = db.prepare('SELECT COUNT(*) AS c FROM team_members').get().c;
-if (teamCount === 0) {
-  const insTeam = db.prepare(`
-    INSERT INTO team_members (name, role, role_color, specialty, avatar_url, discord_tag, sort_order, active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-  `);
-  const DEFAULT_TEAM = [
-    ['Nezron', 'Founder • Lead Dev', 'gold', 'Dev Script FiveM • Server • Launcher • PlayPass', '', '@nezron', 1],
-    ['ZUNO Script', 'Script Developer', 'sky', 'QBCore / QBox / ESX • UI NUI • Tối ưu 0.00ms', '', 'Discord Ticket', 2],
-    ['ZUNO Map', 'Map & MLO Designer', 'green', 'Thiết kế Map • Nội thất MLO • Mod Logo Server', '', 'Discord Ticket', 3],
-    ['ZUNO Style', 'Clothing Designer', 'purple', 'Pack Clothing • Đồng phục Gang • Uniform EUP', '', 'Discord Ticket', 4],
-    ['ZUNO Livery', 'Decal Xe Designer', 'pink', 'Decal / Livery 4K • Xe Gang • Xe Ban Ngành', '', 'Discord Ticket', 5],
-    ['ZUNO Armory', 'Weapon Modder', 'red', 'Vũ khí GTA 5 • Skin Súng Custom • Effect Đạn', '', 'Discord Ticket', 6],
-  ];
-  for (const m of DEFAULT_TEAM) insTeam.run(...m);
-}
+const teamCols = db.prepare('PRAGMA table_info(team_members)').all().map((c) => c.name);
+if (!teamCols.includes('discord_id')) db.exec("ALTER TABLE team_members ADD COLUMN discord_id TEXT NOT NULL DEFAULT ''");
+// Remove old fake placeholder team members if present
+db.prepare("DELETE FROM team_members WHERE discord_tag = 'Discord Ticket' OR (name = 'Nezron' AND discord_tag = '@nezron' AND discord_id = '')").run();
 db.prepare("UPDATE products SET price_month = '49.000đ', price_year = '450.000đ', price_lifetime = '790.000đ' WHERE slug = 'zn-playpass' AND price_month = '199.000đ'").run();
 db.prepare("UPDATE products SET price_month = '79.000đ', price_year = '750.000đ', price_lifetime = '1.290.000đ' WHERE slug = 'zn-anticheat' AND price_month = '299.000đ'").run();
 db.prepare("UPDATE products SET price_month = '99.000đ', price_year = '990.000đ', price_lifetime = '1.690.000đ' WHERE slug = 'zn-fullpack' AND price_month = '399.000đ'").run();
@@ -467,12 +455,13 @@ function createTeamMember(payload, actor = 'admin') {
   const specialty = String(payload.specialty || '').trim();
   const avatarUrl = String(payload.avatar_url || '').trim();
   const discordTag = String(payload.discord_tag || '').trim();
+  const discordId = String(payload.discord_id || '').trim();
   const sortOrder = Number(payload.sort_order || 10);
 
   const res = db.prepare(`
-    INSERT INTO team_members (name, role, role_color, specialty, avatar_url, discord_tag, sort_order, active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-  `).run(name, role, roleColor, specialty, avatarUrl, discordTag, sortOrder);
+    INSERT INTO team_members (name, role, role_color, specialty, avatar_url, discord_tag, discord_id, sort_order, active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `).run(name, role, roleColor, specialty, avatarUrl, discordTag, discordId, sortOrder);
 
   const created = db.prepare('SELECT * FROM team_members WHERE id = ?').get(res.lastInsertRowid);
   addAudit(actor, 'team.create', { id: created.id, name, role });
@@ -489,14 +478,15 @@ function updateTeamMember(id, payload, actor = 'admin') {
   const specialty = payload.specialty !== undefined ? String(payload.specialty).trim() : existing.specialty;
   const avatarUrl = payload.avatar_url !== undefined ? String(payload.avatar_url).trim() : existing.avatar_url;
   const discordTag = payload.discord_tag !== undefined ? String(payload.discord_tag).trim() : existing.discord_tag;
+  const discordId = payload.discord_id !== undefined ? String(payload.discord_id).trim() : (existing.discord_id || '');
   const sortOrder = payload.sort_order !== undefined ? Number(payload.sort_order) : existing.sort_order;
   const active = payload.active !== undefined ? (payload.active ? 1 : 0) : existing.active;
 
   db.prepare(`
     UPDATE team_members
-    SET name = ?, role = ?, role_color = ?, specialty = ?, avatar_url = ?, discord_tag = ?, sort_order = ?, active = ?
+    SET name = ?, role = ?, role_color = ?, specialty = ?, avatar_url = ?, discord_tag = ?, discord_id = ?, sort_order = ?, active = ?
     WHERE id = ?
-  `).run(name, role, roleColor, specialty, avatarUrl, discordTag, sortOrder, active, existing.id);
+  `).run(name, role, roleColor, specialty, avatarUrl, discordTag, discordId, sortOrder, active, existing.id);
 
   const updated = db.prepare('SELECT * FROM team_members WHERE id = ?').get(existing.id);
   addAudit(actor, 'team.update', { id: updated.id, name, role });
