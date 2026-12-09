@@ -268,7 +268,7 @@ function isValidHttpUrl(str) {
   }
 }
 
-async function postProductToDiscord(product, channels = [], customNote = '', customTarget = '') {
+async function postProductToDiscord(product, channels = [], customNote = '', customTarget = '', partnerMeta = {}) {
   const webhooks = store.getWebhookSettings();
   const rawList = Array.isArray(channels) ? [...channels] : [];
   const results = [];
@@ -421,6 +421,80 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
     fallbackEmbed.image = { url: product.image_url };
   }
 
+  const isPartnerServer = product.category === 'dev-server';
+
+  // Partner Server template (when category === 'dev-server') — matches the MILO TOWN / DTEAM PARTNER layout
+  let partnerEmbed = null;
+  let partnerButtons = null;
+  if (isPartnerServer) {
+    const inviteUrl = isValidHttpUrl(partnerMeta.discordInvite)
+      ? String(partnerMeta.discordInvite).trim()
+      : (isValidHttpUrl(product.video_url) ? product.video_url : DISCORD_INVITE);
+    const openText = String(partnerMeta.openInfo || '').trim() || 'Tham gia Discord để biết thông tin chi tiết';
+    const formatMention = (raw) => {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (/^<@!?\d+>$/.test(s)) return s;
+      if (/^\d{17,22}$/.test(s)) return `<@${s}>`;
+      return s;
+    };
+    const ownerMention = formatMention(partnerMeta.ownerId);
+    const devMention = formatMention(partnerMeta.devId || '1558173249626570825');
+
+    const topBullets = [];
+    if (product.description) {
+      for (const line of String(product.description).split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+        topBullets.push(`• ${line.replace(/^•\s*/, '')}`);
+      }
+    }
+    for (const f of (product.features || [])) {
+      const clean = String(f || '').trim().replace(/^•\s*/, '');
+      if (clean) topBullets.push(`• ${clean}`);
+    }
+    if (!topBullets.length) {
+      topBullets.push('• Hỗ trợ 24/7');
+    }
+
+    const infoBullets = [
+      `• **OPEN:** ${openText}`,
+    ];
+    if (ownerMention) infoBullets.push(`• **OWNER:** ${ownerMention}`);
+    if (devMention) infoBullets.push(`• **DEV:** ${devMention}`);
+    infoBullets.push(
+      customNote && String(customNote).trim()
+        ? `• ${String(customNote).trim()}`
+        : '• Đây là Partner và không phải máy chủ thuộc **ZUNO STUDIO DEVELOPMENT**'
+    );
+
+    partnerEmbed = {
+      title: String(product.name || 'ZUNO PARTNER SERVER').toUpperCase(),
+      url: inviteUrl,
+      description: `${topBullets.join('\n')}\n\n${infoBullets.join('\n')}`.slice(0, 4000),
+      color: 0xf59e0b,
+      footer: {
+        text: 'ZUNO STUDIO DEVELOPMENT',
+        icon_url: `${BASE_URL}/assets/badge.png`,
+      },
+    };
+    if (product.image_url && isValidHttpUrl(product.image_url)) {
+      partnerEmbed.image = { url: product.image_url };
+    }
+    partnerButtons = [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 5,
+            label: 'THAM GIA DISCORD',
+            emoji: { name: '💬' },
+            url: inviteUrl,
+          },
+        ],
+      },
+    ];
+  }
+
   for (const item of targets) {
     const isChannelId = /^\d{17,22}$/.test(item.target);
     try {
@@ -434,10 +508,14 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
           Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
         };
 
+        const primaryBotPayload = isPartnerServer
+          ? { embeds: [partnerEmbed], components: partnerButtons }
+          : v2Payload;
+
         let resp = await fetch(`https://discord.com/api/v10/channels/${item.target}/messages`, {
           method: 'POST',
           headers,
-          body: JSON.stringify(v2Payload),
+          body: JSON.stringify(primaryBotPayload),
         });
         if (resp.ok) {
           results.push({ channel: item.label, ok: true });
@@ -449,7 +527,7 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
               headers,
               body: JSON.stringify({
                 name: String(product.name || 'ZUNO Resource').slice(0, 100),
-                message: v2Payload,
+                message: primaryBotPayload,
               }),
             });
             if (!threadResp.ok) {
@@ -458,7 +536,9 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
                 headers,
                 body: JSON.stringify({
                   name: String(product.name || 'ZUNO Resource').slice(0, 100),
-                  message: { embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] },
+                  message: isPartnerServer
+                    ? { embeds: [partnerEmbed] }
+                    : { embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] },
                 }),
               });
             }
@@ -469,11 +549,12 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
               results.push({ channel: item.label, ok: false, error: `Discord Forum trả mã ${threadResp.status}: ${tErr.slice(0, 140)}` });
             }
           } else {
-            // Fallback to Embed + Link Buttons if Components V2 rejected
             resp = await fetch(`https://discord.com/api/v10/channels/${item.target}/messages`, {
               method: 'POST',
               headers,
-              body: JSON.stringify({ embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] }),
+              body: JSON.stringify(isPartnerServer
+                ? { embeds: [partnerEmbed] }
+                : { embeds: [fallbackEmbed], components: [{ type: 1, components: linkButtons }] }),
             });
             if (resp.ok) {
               results.push({ channel: item.label, ok: true });
@@ -485,24 +566,21 @@ async function postProductToDiscord(product, channels = [], customNote = '', cus
         }
       } else if (isValidHttpUrl(item.target)) {
         const sep = item.target.includes('?') ? '&' : '?';
-        const whV2 = {
-          username: 'ZUNO STUDIO',
-          ...v2Payload,
-        };
+        const whPrimary = isPartnerServer
+          ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, embeds: [partnerEmbed], components: partnerButtons }
+          : { username: 'ZUNO STUDIO', ...v2Payload };
         if (item.isForumHint) {
-          whV2.thread_name = String(product.name || 'ZUNO Resource').slice(0, 100);
+          whPrimary.thread_name = String(product.name || 'ZUNO Resource').slice(0, 100);
         }
         let resp = await fetch(`${item.target}${sep}wait=true&with_components=true`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(whV2),
+          body: JSON.stringify(whPrimary),
         });
         if (!resp.ok) {
-          // Standard user-created Webhooks fall back cleanly to Embed
-          const whFallback = {
-            username: 'ZUNO STUDIO',
-            embeds: [fallbackEmbed],
-          };
+          const whFallback = isPartnerServer
+            ? { username: 'ZUNO PARTNER', avatar_url: `${BASE_URL}/assets/badge.png`, embeds: [partnerEmbed] }
+            : { username: 'ZUNO STUDIO', embeds: [fallbackEmbed] };
           if (item.isForumHint) {
             whFallback.thread_name = String(product.name || 'ZUNO Resource').slice(0, 100);
           }
@@ -835,7 +913,7 @@ async function handleRequest(req, res) {
         const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
         const targetChannel = String(body.discordTargetChannel || '').trim();
         const discordResults = (channels.length || targetChannel)
-          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel)
+          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {})
           : [];
         return sendJson(res, 200, { ok: true, product, discordResults });
       }
@@ -845,7 +923,7 @@ async function handleRequest(req, res) {
         const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
         const targetChannel = String(body.discordTargetChannel || '').trim();
         const discordResults = (channels.length || targetChannel)
-          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel)
+          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {})
           : [];
         return sendJson(res, 200, { ok: true, product, discordResults });
       }
@@ -862,7 +940,7 @@ async function handleRequest(req, res) {
           ? body.discordChannels
           : ['auto_category'];
         const targetChannel = String(body.discordTargetChannel || '').trim();
-        const discordResults = await postProductToDiscord(product, channels, body.discordNote || '', targetChannel);
+        const discordResults = await postProductToDiscord(product, channels, body.discordNote || '', targetChannel, body.partnerMeta || {});
         store.addAudit(actor, 'products.repost_discord', { id: product.id, channels, targetChannel, discordResults });
         return sendJson(res, 200, { ok: true, discordResults });
       }

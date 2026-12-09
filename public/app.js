@@ -609,7 +609,9 @@ function updatePricingTypeUI() {
   $('#pfPriceMonth').required = isSub;
   $('#pfPriceYear').required = isSub;
   $('#pfPriceLifetime').required = isSub;
-  $('#labelPriceLifetime').textContent = isSub ? 'Giá Lifetime (Vĩnh viễn) *' : 'Giá bán đứt (để trống = Tạo Ticket)';
+  $('#labelPriceLifetime').textContent = isSub ? 'Giá Lifetime (Vĩnh viễn) *' : 'Giá / Nhãn (Để trống = TICKET • Gõ FREE = Miễn phí)';
+  const isDevServer = $('#pfCategory') && $('#pfCategory').value === 'dev-server';
+  $$('.partner-only-field').forEach((el) => el.classList.toggle('hidden', !isDevServer));
 }
 
 function resetProductForm() {
@@ -1058,6 +1060,7 @@ function bindEvents() {
   });
 
   $('#pfPricingType').addEventListener('change', updatePricingTypeUI);
+  if ($('#pfCategory')) $('#pfCategory').addEventListener('change', updatePricingTypeUI);
   updatePricingTypeUI();
 
   $('#productForm').addEventListener('submit', async (e) => {
@@ -1082,6 +1085,12 @@ function bindEvents() {
       discordChannels,
       discordTargetChannel: $('#pfDiscordTarget').value.trim(),
       discordNote: $('#pfDiscordNote').value.trim(),
+      partnerMeta: {
+        discordInvite: $('#pfPartnerDiscord') ? $('#pfPartnerDiscord').value.trim() : '',
+        ownerId: $('#pfPartnerOwner') ? $('#pfPartnerOwner').value.trim() : '',
+        devId: $('#pfPartnerDev') ? $('#pfPartnerDev').value.trim() : '',
+        openInfo: $('#pfPartnerOpen') ? $('#pfPartnerOpen').value.trim() : '',
+      },
     };
     try {
       const endpoint = editId ? '/api/admin/products/update' : '/api/admin/products/create';
