@@ -1,6 +1,7 @@
 const state = {
   me: null,
   products: [],
+  adminProducts: [],
   selectedPlan: 'monthly',
   selectedCategory: 'all',
   discordInvite: 'https://discord.gg/Bfd8FbmWSB',
@@ -84,12 +85,33 @@ function switchTab(tab) {
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${tab}`));
 
   if (tab === 'my-keys') loadMyKeys();
+  if (tab === 'admin-products') loadAdminProducts();
   if (tab === 'admin-keys') {
     loadAdminOverview();
     loadAdminKeys();
   }
   if (tab === 'admin-bans') loadAdminBans();
   if (tab === 'admin-audit') loadAdminOverview();
+}
+
+function renderCategoryPills() {
+  const wrap = $('#categoryPills');
+  if (!wrap) return;
+  const pills = [
+    `<button class="cat-pill ${state.selectedCategory === 'all' ? 'active' : ''}" data-cat="all">Tất cả sản phẩm</button>`,
+    ...state.products.map((p) => (
+      `<button class="cat-pill ${state.selectedCategory === p.slug ? 'active' : ''}" data-cat="${esc(p.slug)}">${esc(p.name)}</button>`
+    )),
+  ];
+  wrap.innerHTML = pills.join('');
+}
+
+function syncKeyProductSelect() {
+  const sel = $('#ckProduct');
+  if (!sel || !state.products.length) return;
+  const current = sel.value;
+  sel.innerHTML = state.products.map((p) => `<option value="${esc(p.slug)}">${esc(p.name)}</option>`).join('');
+  if (state.products.some((p) => p.slug === current)) sel.value = current;
 }
 
 function renderProducts() {
@@ -105,15 +127,19 @@ function renderProducts() {
     const price = plan === 'lifetime' ? p.price_lifetime : plan === 'yearly' ? p.price_year : p.price_month;
     const featured = p.slug === 'zn-fullpack';
     const meta = PRODUCT_META[p.slug] || { frameworks: ['FiveM', 'Standalone'], ribbon: '' };
-    const fwTags = meta.frameworks.map((fw) => `<span class="fw-tag">${esc(fw)}</span>`).join('');
+    const fws = (p.frameworks && p.frameworks.length) ? p.frameworks : meta.frameworks;
+    const fwTags = fws.map((fw) => `<span class="fw-tag">${esc(fw)}</span>`).join('');
     const features = (p.features || []).map((f) => `<li>${esc(f)}</li>`).join('');
+    const visualImg = p.image_url
+      ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" class="product-visual-cover" />`
+      : `<img src="/assets/badge.png" alt="ZUNO Badge" class="product-visual-badge" />`;
 
     return `
       <div class="product-card ${featured ? 'featured' : ''}">
         <div class="product-visual">
           ${featured ? `<span class="featured-ribbon">${esc(meta.ribbon)}</span>` : ''}
           <span class="product-code-tag">${esc(p.slug.toUpperCase())}</span>
-          <img src="/assets/badge.png" alt="ZUNO Badge" class="product-visual-badge" />
+          ${visualImg}
         </div>
         <div class="product-body">
           <div class="fw-tags">${fwTags}</div>
@@ -124,9 +150,12 @@ function renderProducts() {
             <span class="price-cycle">${cycleText}</span>
           </div>
           <ul class="feature-list">${features}</ul>
-          <a href="${esc(state.discordInvite)}" target="_blank" rel="noopener" class="btn ${featured ? 'btn-chrome' : 'btn-primary'} full-width">
-            Đặt mua gói ${plan === 'lifetime' ? 'Lifetime' : plan === 'yearly' ? 'Năm' : 'Tháng'} qua Discord
-          </a>
+          <div class="product-card-actions">
+            ${p.video_url ? `<a href="${esc(p.video_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline full-width">🎬 Xem Video Demo</a>` : ''}
+            <a href="${esc(state.discordInvite)}" target="_blank" rel="noopener" class="btn ${featured ? 'btn-chrome' : 'btn-primary'} full-width">
+              Đặt mua gói ${plan === 'lifetime' ? 'Lifetime' : plan === 'yearly' ? 'Năm' : 'Tháng'} qua Discord
+            </a>
+          </div>
         </div>
       </div>
     `;
@@ -178,6 +207,7 @@ async function loadMe() {
     };
 
     if (isAdmin) {
+      $('#tabAdminProducts').classList.remove('hidden');
       $('#tabAdminKeys').classList.remove('hidden');
       $('#tabAdminBans').classList.remove('hidden');
       $('#tabAdminAudit').classList.remove('hidden');
@@ -188,7 +218,95 @@ async function loadMe() {
 async function loadProducts() {
   const data = await api('/api/products');
   state.products = data.products || [];
+  renderCategoryPills();
+  syncKeyProductSelect();
   renderProducts();
+}
+
+function getSelectedDiscordChannels() {
+  return $$('input[name="discordChannel"]:checked').map((el) => el.value);
+}
+
+function resetProductForm() {
+  $('#productForm').reset();
+  $('#pfId').value = '';
+  $('#pfSlug').disabled = false;
+  $('#productFormTitle').textContent = 'Đăng Đồ / Sản Phẩm Mới Lên Website';
+  $('#pfSubmitBtn').textContent = '+ Đăng Lên Website & Discord';
+  $('#cancelEditProductBtn').classList.add('hidden');
+}
+
+function fillProductForm(p) {
+  $('#pfId').value = String(p.id);
+  $('#pfName').value = p.name || '';
+  $('#pfSlug').value = p.slug || '';
+  $('#pfSlug').disabled = true;
+  $('#pfPriceMonth').value = p.price_month || '';
+  $('#pfPriceYear').value = p.price_year || '';
+  $('#pfPriceLifetime').value = p.price_lifetime || '';
+  $('#pfFrameworks').value = (p.frameworks || []).join(', ');
+  $('#pfImageUrl').value = p.image_url || '';
+  $('#pfVideoUrl').value = p.video_url || '';
+  $('#pfDesc').value = p.description || '';
+  $('#pfFeatures').value = (p.features || []).join('\n');
+  $('#pfDiscordNote').value = '';
+  $$('input[name="discordChannel"]').forEach((el) => { el.checked = false; });
+  $('#productFormTitle').textContent = `Đang chỉnh sửa: ${p.name}`;
+  $('#pfSubmitBtn').textContent = 'Lưu Thay Đổi Sản Phẩm';
+  $('#cancelEditProductBtn').classList.remove('hidden');
+  $('#view-admin-products').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function showDiscordPostFeedback(results) {
+  if (!results || !results.length) return;
+  const okCh = results.filter((r) => r.ok).map((r) => r.channel);
+  const failCh = results.filter((r) => !r.ok);
+  if (okCh.length) toast(`Đã tự động đăng lên Discord: ${okCh.join(', ')}`);
+  for (const f of failCh) {
+    toast(`Discord (${f.channel}): ${f.error}`, 'error');
+  }
+}
+
+async function loadAdminProducts() {
+  const tbody = $('#adminProductsBody');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="6" class="muted">Đang tải...</td></tr>';
+  try {
+    const data = await api('/api/admin/products');
+    state.adminProducts = data.products || [];
+    const wh = data.webhooks || {};
+    if ($('#whVideoScripts')) $('#whVideoScripts').value = wh.video_scripts || '';
+    if ($('#whAnnouncement')) $('#whAnnouncement').value = wh.announcement || '';
+    if ($('#whNews')) $('#whNews').value = wh.news || '';
+
+    if (!state.adminProducts.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="muted">Chưa có sản phẩm nào.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = state.adminProducts.map((p) => `
+      <tr>
+        <td>
+          <strong>${esc(p.name)}</strong><br/>
+          <span class="muted">${esc(p.slug)}${p.video_url ? ' • 🎬 Có Video' : ''}</span>
+        </td>
+        <td><code>${esc(p.price_month)}</code></td>
+        <td><code>${esc(p.price_year)}</code></td>
+        <td><code>${esc(p.price_lifetime)}</code></td>
+        <td>${p.active ? '<span class="badge badge-active">Đang bán</span>' : '<span class="badge badge-revoked">Đang ẩn</span>'}</td>
+        <td>
+          <div class="action-group">
+            <button class="btn btn-xs btn-outline" data-prod-edit="${p.id}">Sửa giá / Info</button>
+            <button class="btn btn-xs btn-outline" data-prod-repost="${p.id}">Đăng Discord</button>
+            <button class="btn btn-xs btn-outline" data-prod-toggle="${p.id}" data-active="${p.active ? 1 : 0}">${p.active ? 'Ẩn' : 'Hiện'}</button>
+            <button class="btn btn-xs btn-danger" data-prod-delete="${p.id}">Xóa</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">${esc(err.message)}</td></tr>`;
+  }
 }
 
 async function loadMyKeys() {
@@ -417,6 +535,56 @@ function bindEvents() {
     }
   });
 
+  $('#productForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const editId = $('#pfId').value.trim();
+    const discordChannels = getSelectedDiscordChannels();
+    const payload = {
+      id: editId ? Number(editId) : undefined,
+      name: $('#pfName').value.trim(),
+      slug: $('#pfSlug').value.trim(),
+      price_month: $('#pfPriceMonth').value.trim(),
+      price_year: $('#pfPriceYear').value.trim(),
+      price_lifetime: $('#pfPriceLifetime').value.trim(),
+      frameworks: $('#pfFrameworks').value.trim(),
+      image_url: $('#pfImageUrl').value.trim(),
+      video_url: $('#pfVideoUrl').value.trim(),
+      description: $('#pfDesc').value.trim(),
+      features: $('#pfFeatures').value.trim(),
+      discordChannels,
+      discordNote: $('#pfDiscordNote').value.trim(),
+    };
+    try {
+      const endpoint = editId ? '/api/admin/products/update' : '/api/admin/products/create';
+      const res = await api(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+      toast(editId ? 'Đã cập nhật sản phẩm!' : 'Đã đăng sản phẩm lên website!');
+      showDiscordPostFeedback(res.discordResults);
+      resetProductForm();
+      await Promise.all([loadProducts(), loadAdminProducts()]);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  $('#cancelEditProductBtn').addEventListener('click', resetProductForm);
+
+  $('#webhookForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/webhooks', {
+        method: 'POST',
+        body: JSON.stringify({
+          video_scripts: $('#whVideoScripts').value.trim(),
+          announcement: $('#whAnnouncement').value.trim(),
+          news: $('#whNews').value.trim(),
+        }),
+      });
+      toast('Đã lưu cấu hình Discord Webhooks!');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
   $('#createBanForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -491,8 +659,70 @@ function bindEvents() {
       } catch (err) {
         toast(err.message, 'error');
       }
+      return;
+    }
+
+    const editProdBtn = e.target.closest('[data-prod-edit]');
+    if (editProdBtn) {
+      const p = state.adminProducts.find((x) => x.id === Number(editProdBtn.dataset.prodEdit));
+      if (p) fillProductForm(p);
+      return;
+    }
+
+    const repostProdBtn = e.target.closest('[data-prod-repost]');
+    if (repostProdBtn) {
+      const channels = getSelectedDiscordChannels();
+      const targetChannels = channels.length ? channels : ['video_scripts'];
+      try {
+        const res = await api('/api/admin/products/repost', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: Number(repostProdBtn.dataset.prodRepost),
+            discordChannels: targetChannels,
+            discordNote: $('#pfDiscordNote').value.trim(),
+          }),
+        });
+        showDiscordPostFeedback(res.discordResults);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
+    const toggleProdBtn = e.target.closest('[data-prod-toggle]');
+    if (toggleProdBtn) {
+      const id = Number(toggleProdBtn.dataset.prodToggle);
+      const nextActive = Number(toggleProdBtn.dataset.active) === 1 ? 0 : 1;
+      try {
+        await api('/api/admin/products/update', {
+          method: 'POST',
+          body: JSON.stringify({ id, active: nextActive }),
+        });
+        toast(nextActive ? 'Đã hiển thị sản phẩm trên cửa hàng' : 'Đã ẩn sản phẩm khỏi cửa hàng');
+        await Promise.all([loadProducts(), loadAdminProducts()]);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
+    const delProdBtn = e.target.closest('[data-prod-delete]');
+    if (delProdBtn) {
+      if (!confirm('Xóa vĩnh viễn sản phẩm này khỏi website?')) return;
+      try {
+        const res = await api('/api/admin/products/delete', {
+          method: 'POST',
+          body: JSON.stringify({ id: Number(delProdBtn.dataset.prodDelete) }),
+        });
+        toast(res.message || 'Đã xóa sản phẩm');
+        await Promise.all([loadProducts(), loadAdminProducts()]);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     }
   });
+
+  $('#refreshProductsAdminBtn').addEventListener('click', loadAdminProducts);
 
   $('#keySearch').addEventListener('input', loadAdminKeys);
   $('#keyFilterPlan').addEventListener('change', loadAdminKeys);

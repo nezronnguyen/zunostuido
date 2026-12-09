@@ -25,6 +25,7 @@
         <button class="nav-btn active" data-tab="store">Cửa hàng</button>
         <button class="nav-btn" data-scroll="features-section">Tính năng</button>
         <button class="nav-btn hidden" data-tab="my-keys" id="tabMyKeys">Key của tôi</button>
+        <button class="nav-btn hidden" data-tab="admin-products" id="tabAdminProducts">Đăng Sản Phẩm</button>
         <button class="nav-btn hidden" data-tab="admin-keys" id="tabAdminKeys">Quản trị Key</button>
         <button class="nav-btn hidden" data-tab="admin-bans" id="tabAdminBans">Ban Tổng</button>
         <button class="nav-btn hidden" data-tab="admin-audit" id="tabAdminAudit">Nhật ký</button>
@@ -32,8 +33,10 @@
 
       <div class="auth-area" id="authArea">
         <a href="/auth/login" class="btn btn-discord">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/></svg>
-          Đăng nhập Discord
+          <span class="discord-icon-wrap" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/></svg>
+          </span>
+          <span>Đăng nhập Discord</span>
         </a>
       </div>
     </div>
@@ -201,6 +204,139 @@
               </tr>
             </thead>
             <tbody id="myKeysBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN PRODUCTS & DISCORD AUTO-POST -->
+    <section id="view-admin-products" class="view">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">STORE PUBLISHER &amp; DISCORD SYNC</div>
+          <h2>Đăng Sản Phẩm &amp; Tự Động Đăng Lên Discord</h2>
+          <p class="muted">Đăng script / đồ mới lên cửa hàng website, sửa giá Anticheat &amp; sản phẩm, đồng thời tự động tạo bài đăng lên kênh Discord của bạn.</p>
+        </div>
+        <button class="btn btn-sm btn-outline" id="refreshProductsAdminBtn">Làm mới</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head wrap-gap">
+          <div class="panel-title" id="productFormTitle">Đăng Đồ / Sản Phẩm Mới Lên Website</div>
+          <button type="button" class="btn btn-xs btn-outline hidden" id="cancelEditProductBtn">Hủy chỉnh sửa</button>
+        </div>
+        <form id="productForm" class="form-grid">
+          <input type="hidden" id="pfId" value="" />
+          <div class="field">
+            <label>Tên sản phẩm / Script *</label>
+            <input type="text" id="pfName" placeholder="VD: MINI GAMES CƯA BOM" required />
+          </div>
+          <div class="field">
+            <label>Mã Slug (tự tạo nếu để trống)</label>
+            <input type="text" id="pfSlug" placeholder="VD: mini-games-cua-bom" />
+          </div>
+          <div class="field">
+            <label>Giá Tháng (30 ngày) *</label>
+            <input type="text" id="pfPriceMonth" placeholder="VD: 199.000đ" required />
+          </div>
+          <div class="field">
+            <label>Giá Năm (365 ngày) *</label>
+            <input type="text" id="pfPriceYear" placeholder="VD: 1.890.000đ" required />
+          </div>
+          <div class="field">
+            <label>Giá Lifetime (Vĩnh viễn) *</label>
+            <input type="text" id="pfPriceLifetime" placeholder="VD: 3.500.000đ" required />
+          </div>
+          <div class="field">
+            <label>Frameworks (ngăn cách bằng dấu phẩy)</label>
+            <input type="text" id="pfFrameworks" placeholder="QBCore, QBox, ESX, Standalone" />
+          </div>
+          <div class="field">
+            <label>Link Ảnh bìa (URL https://...)</label>
+            <input type="url" id="pfImageUrl" placeholder="https://i.imgur.com/..." />
+          </div>
+          <div class="field">
+            <label>Link Video Demo (YouTube / Streamable)</label>
+            <input type="url" id="pfVideoUrl" placeholder="https://youtu.be/..." />
+          </div>
+          <div class="field field-span-2">
+            <label>Mô tả sản phẩm *</label>
+            <textarea id="pfDesc" rows="2" placeholder="Mô tả ngắn gọn về script / tính năng chính..." required></textarea>
+          </div>
+          <div class="field field-span-2">
+            <label>Danh sách tính năng nổi bật (mỗi dòng 1 tính năng)</label>
+            <textarea id="pfFeatures" rows="3" placeholder="Tối ưu 0.00ms&#10;Hỗ trợ QBCore / QBox / ESX&#10;Chống Exploit toàn diện"></textarea>
+          </div>
+
+          <div class="field field-span-all">
+            <label>Tự động đăng lên kênh Discord</label>
+            <div class="discord-channel-picker">
+              <label class="ch-pill">
+                <input type="checkbox" name="discordChannel" value="video_scripts" checked />
+                <span>💬 📢 · video-scripts <small>(Forum - Tự tạo bài mới)</small></span>
+              </label>
+              <label class="ch-pill">
+                <input type="checkbox" name="discordChannel" value="announcement" />
+                <span># 📢 · announcement</span>
+              </label>
+              <label class="ch-pill">
+                <input type="checkbox" name="discordChannel" value="news" />
+                <span># 📢 · news</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field field-span-2">
+            <label>Lời nhắn kèm theo khi đăng Discord (tùy chọn)</label>
+            <input type="text" id="pfDiscordNote" placeholder="VD: 🔥 Script mới vừa ra mắt tại ZUNO STUDIO!" />
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn btn-primary full-width" id="pfSubmitBtn">+ Đăng Lên Website &amp; Discord</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head wrap-gap">
+          <div class="panel-title">Cài Đặt Discord Webhook (Để Tự Động Đăng Bài)</div>
+          <span class="muted">Lấy trong Discord → Chỉnh sửa kênh → Tích hợp (Integrations) → Webhooks → Sao chép URL</span>
+        </div>
+        <form id="webhookForm" class="form-grid">
+          <div class="field">
+            <label>Webhook kênh 📢 · video-scripts (Forum)</label>
+            <input type="url" id="whVideoScripts" placeholder="https://discord.com/api/webhooks/..." />
+          </div>
+          <div class="field">
+            <label>Webhook kênh 📢 · announcement</label>
+            <input type="url" id="whAnnouncement" placeholder="https://discord.com/api/webhooks/..." />
+          </div>
+          <div class="field">
+            <label>Webhook kênh 📢 · news</label>
+            <input type="url" id="whNews" placeholder="https://discord.com/api/webhooks/..." />
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn btn-outline full-width">Lưu Webhook Discord</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Danh Sách Sản Phẩm Hiện Có (Bấm Sửa Để Đổi Giá Anticheat / Script)</div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Sản phẩm</th>
+                <th>Giá Tháng</th>
+                <th>Giá Năm</th>
+                <th>Lifetime</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="adminProductsBody"></tbody>
           </table>
         </div>
       </div>

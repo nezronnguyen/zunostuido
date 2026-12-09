@@ -34,7 +34,16 @@ db.exec(`
     price_year TEXT NOT NULL,
     price_lifetime TEXT NOT NULL,
     features TEXT NOT NULL DEFAULT '[]',
-    active INTEGER NOT NULL DEFAULT 1
+    frameworks TEXT NOT NULL DEFAULT '[]',
+    image_url TEXT NOT NULL DEFAULT '',
+    video_url TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
   );
 
   CREATE TABLE IF NOT EXISTS license_keys (
@@ -80,6 +89,13 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 `);
+
+// Safe column migrations for existing databases
+const productCols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+if (!productCols.includes('frameworks')) db.exec("ALTER TABLE products ADD COLUMN frameworks TEXT NOT NULL DEFAULT '[]'");
+if (!productCols.includes('image_url')) db.exec("ALTER TABLE products ADD COLUMN image_url TEXT NOT NULL DEFAULT ''");
+if (!productCols.includes('video_url')) db.exec("ALTER TABLE products ADD COLUMN video_url TEXT NOT NULL DEFAULT ''");
+if (!productCols.includes('created_at')) db.exec('ALTER TABLE products ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
 
 // Seed default ZUNO STORE products if empty
 const productCount = db.prepare('SELECT COUNT(*) AS c FROM products').get().c;
@@ -164,11 +180,154 @@ function upsertUser(user) {
   }
 }
 
-function listProducts() {
-  return db.prepare('SELECT * FROM products WHERE active = 1 ORDER BY id ASC').all().map((p) => ({
+function parseJsonArray(raw) {
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function slugify(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || `item-${Date.now()}`;
+}
+
+function hydrateProduct(p) {
+  if (!p) return null;
+  return {
     ...p,
-    features: (() => { try { return JSON.parse(p.features); } catch { return []; } })(),
-  }));
+    features: parseJsonArray(p.features),
+    frameworks: parseJsonArray(p.frameworks),
+    image_url: p.image_url || '',
+    video_url: p.video_url || '',
+  };
+}
+
+function listProducts(includeInactive = false) {
+  const sql = includeInactive
+    ? 'SELECT * FROM products ORDER BY id ASC'
+    : 'SELECT * FROM products WHERE active = 1 ORDER BY id ASC';
+  return db.prepare(sql).all().map(hydrateProduct);
+}
+
+function getProductById(id) {
+  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(Number(id));
+  return hydrateProduct(row);
+}
+
+function createProduct(payload, actor = 'admin') {
+  const name = String(payload.name || '').trim();
+  const description = String(payload.description || '').trim();
+  if (!name) throw new Error('Vui lòng nhập tên sản phẩm.');
+  if (!description) throw new Error('Vui lòng nhập mô tả sản phẩm.');
+
+  let slug = slugify(payload.slug || name);
+  const exists = db.prepare('SELECT id FROM products WHERE slug = ?').get(slug);
+  if (exists) slug = `${slug}-${Math.floor(Math.random() * 900 + 100)}`;
+
+  const priceMonth = String(payload.price_month || payload.priceMonth || 'Liên hệ').trim();
+  const priceYear = String(payload.price_year || payload.priceYear || 'Liên hệ').trim();
+  const priceLifetime = String(payload.price_lifetime || payload.priceLifetime || 'Liên hệ').trim();
+  const features = Array.isArray(payload.features)
+    ? payload.features.map((s) => String(s).trim()).filter(Boolean)
+    : String(payload.features || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const frameworks = Array.isArray(payload.frameworks)
+    ? payload.frameworks.map((s) => String(s).trim()).filter(Boolean)
+    : String(payload.frameworks || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const imageUrl = String(payload.image_url || payload.imageUrl || '').trim();
+  const videoUrl = String(payload.video_url || payload.videoUrl || '').trim();
+  const ts = nowUnix();
+
+  const res = db.prepare(`
+    INSERT INTO products (slug, name, description, price_month, price_year, price_lifetime, features, frameworks, image_url, video_url, active, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `).run(slug, name, description, priceMonth, priceYear, priceLifetime, JSON.stringify(features), JSON.stringify(frameworks), imageUrl, videoUrl, ts);
+
+  const created = getProductById(res.lastInsertRowid);
+  addAudit(actor, 'products.create', { id: created.id, slug: created.slug, name: created.name });
+  return created;
+}
+
+function updateProduct(id, payload, actor = 'admin') {
+  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(Number(id));
+  if (!existing) throw new Error('Không tìm thấy sản phẩm.');
+
+  const name = payload.name !== undefined ? String(payload.name).trim() : existing.name;
+  const description = payload.description !== undefined ? String(payload.description).trim() : existing.description;
+  const priceMonth = payload.price_month !== undefined ? String(payload.price_month).trim() : existing.price_month;
+  const priceYear = payload.price_year !== undefined ? String(payload.price_year).trim() : existing.price_year;
+  const priceLifetime = payload.price_lifetime !== undefined ? String(payload.price_lifetime).trim() : existing.price_lifetime;
+  const features = payload.features !== undefined
+    ? JSON.stringify(Array.isArray(payload.features)
+      ? payload.features.map((s) => String(s).trim()).filter(Boolean)
+      : String(payload.features || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean))
+    : existing.features;
+  const frameworks = payload.frameworks !== undefined
+    ? JSON.stringify(Array.isArray(payload.frameworks)
+      ? payload.frameworks.map((s) => String(s).trim()).filter(Boolean)
+      : String(payload.frameworks || '').split(',').map((s) => s.trim()).filter(Boolean))
+    : existing.frameworks;
+  const imageUrl = payload.image_url !== undefined ? String(payload.image_url).trim() : (existing.image_url || '');
+  const videoUrl = payload.video_url !== undefined ? String(payload.video_url).trim() : (existing.video_url || '');
+  const active = payload.active !== undefined ? (payload.active ? 1 : 0) : existing.active;
+
+  db.prepare(`
+    UPDATE products
+    SET name = ?, description = ?, price_month = ?, price_year = ?, price_lifetime = ?,
+        features = ?, frameworks = ?, image_url = ?, video_url = ?, active = ?
+    WHERE id = ?
+  `).run(name, description, priceMonth, priceYear, priceLifetime, features, frameworks, imageUrl, videoUrl, active, existing.id);
+
+  const updated = getProductById(existing.id);
+  addAudit(actor, 'products.update', { id: updated.id, slug: updated.slug, name: updated.name });
+  return updated;
+}
+
+function deleteProduct(id, actor = 'admin') {
+  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(Number(id));
+  if (!existing) return { ok: false, error: 'Không tìm thấy sản phẩm.' };
+  db.prepare('DELETE FROM products WHERE id = ?').run(existing.id);
+  addAudit(actor, 'products.delete', { id: existing.id, slug: existing.slug, name: existing.name });
+  return { ok: true, message: `Đã xóa sản phẩm ${existing.name}` };
+}
+
+function getSetting(key) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(String(key));
+  return row ? row.value : '';
+}
+
+function setSetting(key, value) {
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(String(key), String(value || '').trim());
+}
+
+function getWebhookSettings() {
+  return {
+    video_scripts: getSetting('webhook_video_scripts') || (process.env.DISCORD_WEBHOOK_VIDEO_SCRIPTS || '').trim(),
+    announcement: getSetting('webhook_announcement') || (process.env.DISCORD_WEBHOOK_ANNOUNCEMENT || '').trim(),
+    news: getSetting('webhook_news') || (process.env.DISCORD_WEBHOOK_NEWS || '').trim(),
+  };
+}
+
+function saveWebhookSettings(payload, actor = 'admin') {
+  if (payload.video_scripts !== undefined) setSetting('webhook_video_scripts', payload.video_scripts);
+  if (payload.announcement !== undefined) setSetting('webhook_announcement', payload.announcement);
+  if (payload.news !== undefined) setSetting('webhook_news', payload.news);
+  addAudit(actor, 'webhooks.update', {
+    video_scripts: !!getSetting('webhook_video_scripts'),
+    announcement: !!getSetting('webhook_announcement'),
+    news: !!getSetting('webhook_news'),
+  });
+  return getWebhookSettings();
 }
 
 function createLicenseKeys({ productSlug, plan, count = 1, ownerDiscordId = null, ownerName = null, note = '', createdBy = 'admin' }) {
@@ -413,6 +572,12 @@ module.exports = {
   db,
   upsertUser,
   listProducts,
+  getProductById,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+  getWebhookSettings,
+  saveWebhookSettings,
   createLicenseKeys,
   listKeys,
   listUserKeys,

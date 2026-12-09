@@ -148,6 +148,99 @@ function renderErrorHtml(title, msg, hint = '') {
   </head><body><div class="card"><h2>${title}</h2><p>${msg}</p>${hint ? `<code>${hint}</code>` : ''}<a href="/">Về trang chủ ZUNO STORE</a></div></body></html>`;
 }
 
+function isValidHttpUrl(str) {
+  try {
+    const u = new URL(String(str || '').trim());
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+async function postProductToDiscord(product, channels = [], customNote = '') {
+  const webhooks = store.getWebhookSettings();
+  const list = Array.isArray(channels) ? channels : [];
+  const results = [];
+
+  for (const ch of list) {
+    const url = (webhooks[ch] || '').trim();
+    if (!url || !isValidHttpUrl(url)) {
+      results.push({ channel: ch, ok: false, error: 'Chưa cấu hình Webhook URL cho kênh này.' });
+      continue;
+    }
+
+    const fields = [
+      { name: '📅 Gói Tháng', value: `\`${product.price_month || 'Liên hệ'}\``, inline: true },
+      { name: '📆 Gói Năm', value: `\`${product.price_year || 'Liên hệ'}\``, inline: true },
+      { name: '♾️ Lifetime', value: `\`${product.price_lifetime || 'Liên hệ'}\``, inline: true },
+    ];
+    if (product.frameworks && product.frameworks.length) {
+      fields.push({ name: '⚙️ Tương thích', value: product.frameworks.join(' • '), inline: false });
+    }
+    if (product.features && product.features.length) {
+      fields.push({
+        name: '✨ Tính năng nổi bật',
+        value: product.features.map((f) => `• ${f}`).join('\n').slice(0, 1000),
+        inline: false,
+      });
+    }
+    if (product.video_url && isValidHttpUrl(product.video_url)) {
+      fields.push({ name: '🎬 Video Demo', value: `[Xem video giới thiệu](${product.video_url})`, inline: true });
+    }
+    fields.push({ name: '🌐 Cửa hàng ZUNO STUDIO', value: `[Mở Website Store](${BASE_URL})`, inline: true });
+
+    const descParts = [];
+    if (customNote && String(customNote).trim()) descParts.push(String(customNote).trim());
+    if (product.description) descParts.push(product.description);
+
+    const embed = {
+      title: `🛒 ${product.name}`,
+      url: BASE_URL,
+      description: descParts.join('\n\n').slice(0, 4000),
+      color: 0x0095ff,
+      fields,
+      footer: { text: 'ZUNO STUDIO • Official FiveM Store' },
+      timestamp: new Date().toISOString(),
+    };
+
+    if (product.image_url && isValidHttpUrl(product.image_url)) {
+      embed.image = { url: product.image_url };
+    }
+
+    const bodyPayload = {
+      username: 'ZUNO STUDIO STORE',
+      embeds: [embed],
+    };
+
+    if (product.video_url && isValidHttpUrl(product.video_url)) {
+      bodyPayload.content = `🎬 **Demo:** ${product.video_url}`;
+    }
+
+    // Forum channel (video-scripts) requires thread_name to create a new Forum post
+    if (ch === 'video_scripts') {
+      bodyPayload.thread_name = String(product.name || 'ZUNO Script').slice(0, 100);
+    }
+
+    try {
+      const sep = url.includes('?') ? '&' : '?';
+      const resp = await fetch(`${url}${sep}wait=true`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '');
+        results.push({ channel: ch, ok: false, error: `Discord trả mã ${resp.status}: ${errText.slice(0, 160)}` });
+      } else {
+        results.push({ channel: ch, ok: true });
+      }
+    } catch (e) {
+      results.push({ channel: ch, ok: false, error: e.message || 'Lỗi kết nối Discord Webhook' });
+    }
+  }
+  return results;
+}
+
 function authorizeFiveMServer(req, body) {
   const headerKey = String(req.headers['x-api-key'] || '').trim();
   if (INTERNAL_API_KEY && headerKey && headerKey === INTERNAL_API_KEY) {
@@ -370,6 +463,52 @@ async function handleRequest(req, res) {
         const body = await readJsonBody(req);
         const r = store.unbanGlobal(body.id, actor);
         return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'GET' && pathname === '/api/admin/products') {
+        return sendJson(res, 200, {
+          ok: true,
+          products: store.listProducts(true),
+          webhooks: store.getWebhookSettings(),
+        });
+      }
+      if (method === 'POST' && pathname === '/api/admin/products/create') {
+        const body = await readJsonBody(req);
+        const product = store.createProduct(body, actor);
+        const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
+        const discordResults = channels.length
+          ? await postProductToDiscord(product, channels, body.discordNote || '')
+          : [];
+        return sendJson(res, 200, { ok: true, product, discordResults });
+      }
+      if (method === 'POST' && pathname === '/api/admin/products/update') {
+        const body = await readJsonBody(req);
+        const product = store.updateProduct(body.id, body, actor);
+        const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
+        const discordResults = channels.length
+          ? await postProductToDiscord(product, channels, body.discordNote || '')
+          : [];
+        return sendJson(res, 200, { ok: true, product, discordResults });
+      }
+      if (method === 'POST' && pathname === '/api/admin/products/delete') {
+        const body = await readJsonBody(req);
+        const r = store.deleteProduct(body.id, actor);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'POST' && pathname === '/api/admin/products/repost') {
+        const body = await readJsonBody(req);
+        const product = store.getProductById(body.id);
+        if (!product) return sendJson(res, 404, { ok: false, error: 'Không tìm thấy sản phẩm.' });
+        const channels = Array.isArray(body.discordChannels) && body.discordChannels.length
+          ? body.discordChannels
+          : ['video_scripts'];
+        const discordResults = await postProductToDiscord(product, channels, body.discordNote || '');
+        store.addAudit(actor, 'products.repost_discord', { id: product.id, channels, discordResults });
+        return sendJson(res, 200, { ok: true, discordResults });
+      }
+      if (method === 'POST' && pathname === '/api/admin/webhooks') {
+        const body = await readJsonBody(req);
+        const webhooks = store.saveWebhookSettings(body, actor);
+        return sendJson(res, 200, { ok: true, webhooks });
       }
     }
 

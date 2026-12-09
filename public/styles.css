@@ -757,8 +757,56 @@ input:focus, select:focus, textarea:focus {
 
 .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.1); }
 
-.btn-discord { background: #5865f2; color: #fff; }
-.btn-discord:hover { background: #4752c4; }
+.btn-discord {
+  position: relative;
+  overflow: hidden;
+  padding: 8px 16px 8px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #5865f2 0%, #4353ff 54%, #0284c7 100%);
+  color: #ffffff;
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 6px 22px rgba(88, 101, 242, 0.42);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-discord::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(110deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transition: left 0.55s ease;
+  pointer-events: none;
+}
+
+.btn-discord:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 10px 28px rgba(88, 101, 242, 0.58),
+    0 0 16px rgba(56, 189, 248, 0.35);
+}
+
+.btn-discord:hover::after { left: 130%; }
+
+.discord-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
 
 .btn-outline {
   background: rgba(12, 22, 43, 0.72);
@@ -921,8 +969,74 @@ tbody tr:hover { background: rgba(56, 189, 248, 0.05); }
 .footer-logo { width: 28px; height: 28px; object-fit: contain; }
 .footer-note { font-size: 11.5px; opacity: 0.75; }
 
+.field-span-2 { grid-column: span 2; }
+.field-span-all { grid-column: 1 / -1; }
+
+.field textarea {
+  width: 100%;
+  background: rgba(5, 11, 24, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+  outline: none;
+}
+
+.field textarea:focus { border-color: var(--sky); }
+
+.discord-channel-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.ch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  background: rgba(12, 22, 43, 0.85);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+
+.ch-pill small { color: var(--muted); font-weight: 400; }
+.ch-pill:hover { border-color: var(--sky); }
+.ch-pill input { width: auto; accent-color: #5865f2; cursor: pointer; }
+.ch-pill:has(input:checked) {
+  background: rgba(88, 101, 242, 0.18);
+  border-color: rgba(129, 140, 248, 0.65);
+  box-shadow: 0 0 14px rgba(88, 101, 242, 0.22);
+}
+
+.product-visual-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+  opacity: 0.92;
+}
+
+.product-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+
 @media (max-width: 860px) {
   .bento-grid { grid-template-columns: 1fr; }
   .bento-wide { grid-column: span 1; }
   .community-left { flex-direction: column; align-items: flex-start; }
+  .field-span-2 { grid-column: span 1; }
 }
