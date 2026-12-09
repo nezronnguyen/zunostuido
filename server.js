@@ -1,0 +1,378 @@
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const store = require('./db');
+
+// Load .env cleanly without external dependencies
+function loadEnv() {
+  const envPath = path.join(__dirname, '.env');
+  if (!fs.existsSync(envPath)) return;
+  for (const rawLine of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq === -1) continue;
+    const k = line.slice(0, eq).trim();
+    const v = line.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+    if (!(k in process.env)) process.env[k] = v;
+  }
+}
+loadEnv();
+
+const PORT = Number(process.env.PORT || 4000);
+const BASE_URL = (process.env.BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
+const DISCORD_CLIENT_ID = (process.env.DISCORD_CLIENT_ID || '').trim();
+const DISCORD_CLIENT_SECRET = (process.env.DISCORD_CLIENT_SECRET || '').trim();
+const DISCORD_INVITE = (process.env.DISCORD_INVITE || 'https://discord.gg/Bfd8FbmWSB').trim();
+const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')).trim();
+const INTERNAL_API_KEY = (process.env.INTERNAL_API_KEY || '').trim();
+const ADMIN_IDS = new Set((process.env.ADMIN_DISCORD_IDS || '').split(/[,\s]+/).filter(Boolean));
+
+const Sessions = new Map();
+const OAuthStates = new Map();
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+
+function signSid(sid) {
+  return crypto.createHmac('sha256', SESSION_SECRET).update(sid).digest('hex');
+}
+
+function parseCookies(req) {
+  const out = {};
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
+function getSession(req) {
+  const raw = parseCookies(req).zuno_store_session;
+  if (!raw) return null;
+  const dot = raw.indexOf('.');
+  if (dot <= 0) return null;
+  const sid = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expected = signSid(sid);
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  const sess = Sessions.get(sid);
+  if (!sess || sess.expiresAt < Date.now()) {
+    Sessions.delete(sid);
+    return null;
+  }
+  return { sid, user: sess.user };
+}
+
+function createSessionCookie(user) {
+  const sid = crypto.randomBytes(24).toString('hex');
+  const ttlSec = 86400 * 7;
+  Sessions.set(sid, { user, expiresAt: Date.now() + ttlSec * 1000 });
+  return `zuno_store_session=${sid}.${signSid(sid)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${ttlSec}`;
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extraHeaders });
+  res.end(JSON.stringify(data));
+}
+
+function sendHtml(res, status, html, extraHeaders = {}) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...extraHeaders });
+  res.end(html);
+}
+
+function sendRedirect(res, location, setCookie) {
+  const headers = { Location: location };
+  if (setCookie) headers['Set-Cookie'] = setCookie;
+  res.writeHead(302, headers);
+  res.end('');
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 1024 * 512) {
+        req.destroy();
+        reject(new Error('Payload quá lớn'));
+      }
+    });
+    req.on('end', () => {
+      if (!data) return resolve({});
+      try { resolve(JSON.parse(data)); } catch { reject(new Error('JSON không hợp lệ')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function getClientIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  const raw = xff ? String(xff).split(',')[0].trim() : (req.socket.remoteAddress || '');
+  return raw.replace(/^::ffff:/, '');
+}
+
+function renderErrorHtml(title, msg, hint = '') {
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+  <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at top,#0f2144,#060b16 70%);color:#f0f6ff;font-family:system-ui,sans-serif}
+  .card{max-width:460px;padding:30px;border-radius:16px;background:rgba(11,21,40,.92);border:1px solid rgba(56,189,248,.35);text-align:center}
+  h2{color:#38bdf8;margin:0 0 10px}p{color:#cbd5e1;line-height:1.5}code{display:block;margin:10px 0;padding:8px;border-radius:8px;background:#060b16;color:#7dd3fc;font-size:12px}
+  a{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:10px;background:linear-gradient(90deg,#0052ff,#00a8ff);color:#fff;text-decoration:none;font-weight:600}</style>
+  </head><body><div class="card"><h2>${title}</h2><p>${msg}</p>${hint ? `<code>${hint}</code>` : ''}<a href="/">Về trang chủ ZUNO STORE</a></div></body></html>`;
+}
+
+function authorizeFiveMServer(req, body) {
+  const headerKey = String(req.headers['x-api-key'] || '').trim();
+  if (INTERNAL_API_KEY && headerKey && headerKey === INTERNAL_API_KEY) {
+    return { ok: true, serverName: body.serverName || 'Internal Server' };
+  }
+  const licenseKey = String(body.licenseKey || req.headers['x-license-key'] || '').trim();
+  if (!licenseKey) return { ok: false, error: 'Thiếu License Key xác thực.' };
+  const check = store.verifyLicenseKey({
+    keyCode: licenseKey,
+    productSlug: body.product || null,
+    serverIp: body.serverIp || getClientIp(req),
+    serverName: body.serverName || '',
+  });
+  if (!check.valid) return { ok: false, error: check.reason };
+  return { ok: true, license: check, serverName: body.serverName || check.boundIp || 'FiveM Server' };
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const parsed = new URL(req.url || '/', BASE_URL);
+    const pathname = parsed.pathname;
+    const method = (req.method || 'GET').toUpperCase();
+
+    // Discord OAuth2 Login
+    if (method === 'GET' && pathname === '/auth/login') {
+      if (!DISCORD_CLIENT_ID || !DISCORD_CLIENT_SECRET) {
+        return sendHtml(res, 503, renderErrorHtml(
+          'Chưa cấu hình Discord OAuth2',
+          'Vui lòng điền DISCORD_CLIENT_ID và DISCORD_CLIENT_SECRET trong file .env rồi khởi động lại.',
+          `Redirect URI cần thêm trên Discord Portal: ${BASE_URL}/auth/callback`
+        ));
+      }
+      const state = crypto.randomBytes(16).toString('hex');
+      OAuthStates.set(state, Date.now() + 300000);
+      const redirectUri = `${BASE_URL}/auth/callback`;
+      const url = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(DISCORD_CLIENT_ID)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify&state=${state}`;
+      return sendRedirect(res, url, `zuno_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=300`);
+    }
+
+    if (method === 'GET' && pathname === '/auth/callback') {
+      const code = parsed.searchParams.get('code');
+      const state = parsed.searchParams.get('state');
+      const cookieState = parseCookies(req).zuno_oauth_state;
+      const exp = OAuthStates.get(state);
+      if (!code || !state || state !== cookieState || !exp || exp < Date.now()) {
+        return sendHtml(res, 400, renderErrorHtml('Phiên đăng nhập hết hạn', 'Vui lòng thử đăng nhập Discord lại.'));
+      }
+      OAuthStates.delete(state);
+
+      const form = new URLSearchParams({
+        client_id: DISCORD_CLIENT_ID,
+        client_secret: DISCORD_CLIENT_SECRET,
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: `${BASE_URL}/auth/callback`,
+      });
+      const tokenResp = await fetch('https://discord.com/api/v10/oauth2/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString(),
+      });
+      if (!tokenResp.ok) {
+        return sendHtml(res, 502, renderErrorHtml('Lỗi xác thực Discord', `Discord API trả về mã ${tokenResp.status}. Kiểm tra Client Secret và Redirect URI.`, `${BASE_URL}/auth/callback`));
+      }
+      const tokenData = await tokenResp.json();
+      const userResp = await fetch('https://discord.com/api/v10/users/@me', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+      if (!userResp.ok) {
+        return sendHtml(res, 502, renderErrorHtml('Lỗi lấy thông tin Discord', 'Không thể đọc hồ sơ tài khoản Discord.'));
+      }
+      const dUser = await userResp.json();
+      const avatar = dUser.avatar
+        ? `https://cdn.discordapp.com/avatars/${dUser.id}/${dUser.avatar}.${dUser.avatar.startsWith('a_') ? 'gif' : 'png'}?size=128`
+        : 'https://cdn.discordapp.com/embed/avatars/0.png';
+      const user = {
+        id: String(dUser.id),
+        username: dUser.global_name || dUser.username || `User#${dUser.id}`,
+        tag: dUser.username || String(dUser.id),
+        avatar,
+        role: ADMIN_IDS.has(String(dUser.id)) ? 'admin' : 'customer',
+      };
+      store.upsertUser(user);
+      store.addAudit(`${user.username} (${user.id})`, 'auth.login', { role: user.role });
+      return sendRedirect(res, '/', createSessionCookie(user));
+    }
+
+    if (method === 'POST' && pathname === '/auth/logout') {
+      const sess = getSession(req);
+      if (sess) Sessions.delete(sess.sid);
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'zuno_store_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' });
+    }
+
+    // Public endpoints
+    if (method === 'GET' && pathname === '/api/me') {
+      const sess = getSession(req);
+      return sendJson(res, 200, {
+        authenticated: !!sess,
+        user: sess ? sess.user : null,
+        oauthConfigured: !!(DISCORD_CLIENT_ID && DISCORD_CLIENT_SECRET),
+        redirectUri: `${BASE_URL}/auth/callback`,
+        discordInvite: DISCORD_INVITE,
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/products') {
+      return sendJson(res, 200, { ok: true, products: store.listProducts() });
+    }
+
+    // FiveM Server Integration API (License Key & Global PlayPass Ban)
+    if (method === 'POST' && pathname === '/api/v1/license/verify') {
+      const body = await readJsonBody(req);
+      const result = store.verifyLicenseKey({
+        keyCode: body.licenseKey,
+        productSlug: body.product,
+        serverIp: body.serverIp || getClientIp(req),
+        serverName: body.serverName || '',
+      });
+      return sendJson(res, result.valid ? 200 : 403, result);
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/bans/check') {
+      const body = await readJsonBody(req);
+      const auth = authorizeFiveMServer(req, body);
+      if (!auth.ok) return sendJson(res, 403, { ok: false, error: auth.error });
+      const ban = store.checkGlobalBan({ license: body.license, discord: body.discord, steam: body.steam });
+      return sendJson(res, 200, { ok: true, ...ban });
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/bans/report') {
+      const body = await readJsonBody(req);
+      const auth = authorizeFiveMServer(req, body);
+      if (!auth.ok) return sendJson(res, 403, { ok: false, error: auth.error });
+      const created = store.createGlobalBan({
+        playerName: body.playerName,
+        licenseId: body.license,
+        discordId: body.discord,
+        steamId: body.steam,
+        reason: body.reason || 'Global Ban từ Server FiveM',
+        durationMinutes: body.durationMinutes || 0,
+        bannedBy: body.bannedBy || auth.serverName,
+        sourceServer: auth.serverName,
+      });
+      return sendJson(res, 200, { ok: true, ban: created });
+    }
+
+    // Customer endpoints
+    if (pathname.startsWith('/api/my/')) {
+      const sess = getSession(req);
+      if (!sess) return sendJson(res, 401, { ok: false, error: 'Bạn cần đăng nhập bằng Discord.' });
+      if (method === 'GET' && pathname === '/api/my/keys') {
+        return sendJson(res, 200, { ok: true, keys: store.listUserKeys(sess.user.id) });
+      }
+      if (method === 'POST' && pathname === '/api/my/redeem') {
+        const body = await readJsonBody(req);
+        const r = store.redeemKeyForUser(body.keyCode, sess.user);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'POST' && pathname === '/api/my/reset-ip') {
+        const body = await readJsonBody(req);
+        const r = store.resetKeyIpByCustomer(body.id, sess.user);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+    }
+
+    // Admin endpoints
+    if (pathname.startsWith('/api/admin/')) {
+      const sess = getSession(req);
+      if (!sess || sess.user.role !== 'admin') {
+        return sendJson(res, 403, { ok: false, error: 'Chỉ quản trị viên ZUNO STORE mới có quyền truy cập.' });
+      }
+      const actor = `${sess.user.username} (${sess.user.id})`;
+      if (method === 'GET' && pathname === '/api/admin/overview') {
+        return sendJson(res, 200, { ok: true, ...store.getOverview() });
+      }
+      if (method === 'GET' && pathname === '/api/admin/keys') {
+        const keys = store.listKeys({
+          search: parsed.searchParams.get('search') || '',
+          plan: parsed.searchParams.get('plan') || '',
+          status: parsed.searchParams.get('status') || '',
+        });
+        return sendJson(res, 200, { ok: true, keys });
+      }
+      if (method === 'POST' && pathname === '/api/admin/keys/create') {
+        const body = await readJsonBody(req);
+        const created = store.createLicenseKeys({
+          productSlug: body.productSlug,
+          plan: body.plan,
+          count: body.count,
+          ownerDiscordId: body.ownerDiscordId || null,
+          ownerName: body.ownerName || null,
+          note: body.note || '',
+          createdBy: actor,
+        });
+        return sendJson(res, 200, { ok: true, created });
+      }
+      if (method === 'POST' && pathname === '/api/admin/keys/action') {
+        const body = await readJsonBody(req);
+        const r = store.adminKeyAction(body.action, body, actor);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'GET' && pathname === '/api/admin/bans') {
+        return sendJson(res, 200, { ok: true, bans: store.listGlobalBans(parsed.searchParams.get('search') || '') });
+      }
+      if (method === 'POST' && pathname === '/api/admin/bans/create') {
+        const body = await readJsonBody(req);
+        const ban = store.createGlobalBan({
+          playerName: body.playerName,
+          licenseId: body.licenseId,
+          discordId: body.discordId,
+          steamId: body.steamId,
+          reason: body.reason,
+          durationMinutes: body.durationMinutes,
+          bannedBy: actor,
+          sourceServer: 'ZUNO STORE WEB',
+        });
+        return sendJson(res, 200, { ok: true, ban });
+      }
+      if (method === 'POST' && pathname === '/api/admin/bans/unban') {
+        const body = await readJsonBody(req);
+        const r = store.unbanGlobal(body.id, actor);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+    }
+
+    // Serve static files from /public
+    let relPath = pathname === '/' ? '/index.html' : pathname;
+    if (relPath.includes('..')) return sendJson(res, 400, { ok: false, error: 'Bad path' });
+    const filePath = path.join(PUBLIC_DIR, relPath);
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      return fs.createReadStream(filePath).pipe(res);
+    }
+
+    sendJson(res, 404, { ok: false, error: 'Not found' });
+  } catch (err) {
+    sendJson(res, 500, { ok: false, error: err.message || 'Internal Server Error' });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`[ZUNO STORE] Website đang chạy tại: ${BASE_URL}`);
+  console.log(`[ZUNO STORE] Discord OAuth2 Redirect URI: ${BASE_URL}/auth/callback`);
+});

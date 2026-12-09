@@ -1,0 +1,12 @@
+{
+  "name": "zuno-store-web",
+  "version": "1.0.0",
+  "description": "ZUNO STUDIO Store, Discord OAuth2, License Key System (Monthly/Yearly/Lifetime) & Global PlayPass Ban API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

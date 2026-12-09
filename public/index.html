@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZUNO STUDIO — Official Store, License Key & Global PlayPass</title>
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="bg-glow"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" data-tab="store" title="Trang chủ ZUNO STUDIO">
+        <img src="/assets/wordmark.png" alt="ZUNO STUDIO" class="brand-wordmark" />
+        <span class="brand-pill">OFFICIAL STORE</span>
+      </div>
+
+      <nav class="nav-tabs" id="navTabs">
+        <button class="nav-btn active" data-tab="store">Cửa hàng</button>
+        <button class="nav-btn" data-scroll="features-section">Tính năng</button>
+        <button class="nav-btn hidden" data-tab="my-keys" id="tabMyKeys">Key của tôi</button>
+        <button class="nav-btn hidden" data-tab="admin-keys" id="tabAdminKeys">Quản trị Key</button>
+        <button class="nav-btn hidden" data-tab="admin-bans" id="tabAdminBans">Ban Tổng</button>
+        <button class="nav-btn hidden" data-tab="admin-audit" id="tabAdminAudit">Nhật ký</button>
+      </nav>
+
+      <div class="auth-area" id="authArea">
+        <a href="/auth/login" class="btn btn-discord">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/></svg>
+          Đăng nhập Discord
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="oauthAlert" class="alert-banner hidden"></div>
+
+    <!-- STOREFRONT -->
+    <section id="view-store" class="view active">
+      <div class="hero-stage">
+        <div class="status-pill">
+          <span class="pulse-dot"></span>
+          HỆ THỐNG LICENSE &amp; GLOBAL PLAYPASS ĐANG HOẠT ĐỘNG
+        </div>
+
+        <div class="hero-banner-frame">
+          <img src="/assets/banner.png" alt="ZUNO STUDIO Neon Banner" class="hero-banner-img" />
+          <div class="banner-shine"></div>
+        </div>
+
+        <h1 class="hero-title">
+          Giải Pháp <span class="chrome-text">Bảo Mật &amp; Script FiveM</span> Thế Hệ Mới
+        </h1>
+        <p class="hero-sub">
+          Phân phối bản quyền linh hoạt theo <strong>Tháng</strong>, <strong>Năm</strong> &amp; <strong>Lifetime</strong>.
+          Xác thực trực tiếp qua <strong>Discord</strong>, khóa IP máy chủ tự động và đồng bộ <strong>Ban Tổng PlayPass</strong> theo thời gian thực.
+        </p>
+
+        <div class="hero-actions">
+          <a href="#catalog-section" class="btn btn-chrome" id="heroBrowseBtn">Khám phá gói Key</a>
+          <a href="/auth/login" class="btn btn-primary" id="heroLoginBtn">Đăng nhập Discord</a>
+          <a href="https://discord.gg/Bfd8FbmWSB" target="_blank" rel="noopener" class="btn btn-outline" id="heroDiscordBtn">Discord ZUNO STUDIO</a>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metric-item">
+            <span class="metric-num">99.9%</span>
+            <span class="metric-label">Uptime License API</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num">3 GÓI</span>
+            <span class="metric-label">Tháng • Năm • Lifetime</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num">REALTIME</span>
+            <span class="metric-label">Đồng bộ Global Ban</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-num">24/7</span>
+            <span class="metric-label">Hỗ trợ Discord Ticket</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CATALOG -->
+      <div id="catalog-section" class="catalog-section">
+        <div class="catalog-header">
+          <div>
+            <div class="eyebrow">ZUNO STUDIO CATALOG</div>
+            <h2>Chọn Gói Bản Quyền Phù Hợp Server Của Bạn</h2>
+          </div>
+
+          <div class="billing-toggle" id="billingToggle">
+            <button class="toggle-btn active" data-plan="monthly">Tháng <span>30 ngày</span></button>
+            <button class="toggle-btn" data-plan="yearly">Năm <span>Tiết kiệm</span></button>
+            <button class="toggle-btn" data-plan="lifetime">Lifetime <span>Vĩnh viễn</span></button>
+          </div>
+        </div>
+
+        <div class="category-pills" id="categoryPills">
+          <button class="cat-pill active" data-cat="all">Tất cả sản phẩm</button>
+          <button class="cat-pill" data-cat="zn-playpass">PlayPass &amp; Queue</button>
+          <button class="cat-pill" data-cat="zn-anticheat">Anticheat V4</button>
+          <button class="cat-pill" data-cat="zn-fullpack">Trọn bộ Security Suite</button>
+        </div>
+
+        <div class="products-grid" id="productsGrid"></div>
+      </div>
+
+      <!-- BENTO FEATURES -->
+      <div id="features-section" class="bento-section">
+        <div class="section-center">
+          <div class="eyebrow">HẠ TẦNG ZUNO STUDIO</div>
+          <h2>Thiết Kế Riêng Cho Hệ Sinh Thái FiveM Chuyên Nghiệp</h2>
+        </div>
+
+        <div class="bento-grid">
+          <div class="bento-card bento-wide">
+            <div class="bento-tag">LICENSE ENGINE</div>
+            <h3>Cấp Key Tự Động Theo Tháng, Năm &amp; Lifetime</h3>
+            <p>Mỗi License Key (`ZN-XXXX-XXXX-XXXX-XXXX`) gắn trực tiếp với tài khoản Discord khách hàng, tự động khóa IP máy chủ ở lần kết nối đầu tiên và hỗ trợ tự Reset IP ngay trên web khi đổi VPS.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-tag">GLOBAL PLAYPASS</div>
+            <h3>Ban Tổng Một Chạm</h3>
+            <p>Ban cheater tại Website tổng bằng License, Discord ID hoặc Steam — mọi server FiveM dùng key ZUNO sẽ tự động từ chối kết nối ngay lập tức.</p>
+          </div>
+
+          <div class="bento-card">
+            <div class="bento-tag">DISCORD OAUTH2</div>
+            <h3>Đăng Nhập Không Cần Mật Khẩu</h3>
+            <p>Xác thực 100% qua Discord OAuth2 chính chủ. Khách hàng tự quản lý key, Admin toàn quyền cấp phát, gia hạn và kiểm tra nhật ký.</p>
+          </div>
+
+          <div class="bento-card bento-wide">
+            <div class="bento-tag">FIVEM READY • 0.00ms</div>
+            <h3>Tương Thích QBCore, QBox, ESX &amp; Standalone</h3>
+            <p>Kết nối sẵn với `ZN_playpass` và `zncore_anticheat` chỉ bằng 1 dòng `LicenseKey` trong `config.lua`. Dễ triển khai, nhẹ tài nguyên và bảo vệ chống dump toàn diện.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- DISCORD COMMUNITY CTA -->
+      <div class="community-banner">
+        <div class="community-left">
+          <img src="/assets/badge.png" alt="ZUNO STUDIO Badge" class="community-badge" />
+          <div>
+            <div class="eyebrow">CỘNG ĐỒNG &amp; HỖ TRỢ</div>
+            <h3>Cần Mua Key, Tư Vấn Hoặc Hỗ Trợ Cài Đặt?</h3>
+            <p class="muted">Tham gia Discord chính thức của ZUNO STUDIO để mở ticket mua key, nhận cập nhật script và hỗ trợ kỹ thuật trực tiếp.</p>
+          </div>
+        </div>
+        <div class="community-actions">
+          <a href="https://discord.gg/Bfd8FbmWSB" target="_blank" rel="noopener" class="btn btn-primary" id="communityDiscordBtn">Tham gia Discord ngay</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- CUSTOMER MY KEYS -->
+    <section id="view-my-keys" class="view">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">CUSTOMER PORTAL</div>
+          <h2>Key Bản Quyền Của Tôi</h2>
+          <p class="muted">Kích hoạt key mới, kiểm tra thời hạn và tự Reset IP máy chủ khi đổi VPS.</p>
+        </div>
+      </div>
+
+      <div class="panel redeem-panel">
+        <div class="panel-title">Kích hoạt / Nhận Key bằng mã</div>
+        <form id="redeemForm" class="inline-form">
+          <input type="text" id="redeemInput" placeholder="Nhập mã key: ZN-XXXX-XXXX-XXXX-XXXX" required />
+          <button type="submit" class="btn btn-primary">Kích hoạt Key</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Danh sách Key đang sở hữu</div>
+          <button class="btn btn-sm btn-outline" id="refreshMyKeysBtn">Làm mới</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Sản phẩm</th>
+                <th>Mã Key</th>
+                <th>Gói</th>
+                <th>Trạng thái</th>
+                <th>Hết hạn</th>
+                <th>IP đã khóa</th>
+                <th>Hành động</th>
+              </tr>
+            </thead>
+            <tbody id="myKeysBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN KEYS -->
+    <section id="view-admin-keys" class="view">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">ADMIN CONSOLE</div>
+          <h2>Quản Trị License Key</h2>
+          <p class="muted">Tạo key theo Tháng / Năm / Lifetime, gia hạn, thu hồi và reset IP cho khách hàng.</p>
+        </div>
+        <button class="btn btn-sm btn-outline" id="refreshAdminBtn">Làm mới dữ liệu</button>
+      </div>
+
+      <div class="stats-grid" id="adminStatsGrid"></div>
+
+      <div class="panel">
+        <div class="panel-title">Tạo License Key Mới</div>
+        <form id="createKeyForm" class="form-grid">
+          <div class="field">
+            <label>Sản phẩm</label>
+            <select id="ckProduct">
+              <option value="zn-playpass">ZN PlayPass &amp; Global Ban</option>
+              <option value="zn-anticheat">ZN Anticheat V4 + Web Console</option>
+              <option value="zn-fullpack">ZUNO Full Security Suite</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Gói thời hạn</label>
+            <select id="ckPlan">
+              <option value="monthly">Tháng (30 ngày)</option>
+              <option value="yearly">Năm (365 ngày)</option>
+              <option value="lifetime">Lifetime (Vĩnh viễn)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Số lượng (1–50)</label>
+            <input type="number" id="ckCount" min="1" max="50" value="1" />
+          </div>
+          <div class="field">
+            <label>Discord ID khách (tùy chọn)</label>
+            <input type="text" id="ckDiscordId" placeholder="Để trống nếu tạo key chưa gán" />
+          </div>
+          <div class="field">
+            <label>Tên khách hàng (tùy chọn)</label>
+            <input type="text" id="ckOwnerName" placeholder="VD: ZUNO Server" />
+          </div>
+          <div class="field">
+            <label>Ghi chú</label>
+            <input type="text" id="ckNote" placeholder="VD: Chuyển khoản MB Bank" />
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn btn-primary full-width">+ Tạo Key Ngay</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head wrap-gap">
+          <div class="panel-title">Danh Sách Toàn Bộ Key</div>
+          <div class="filter-bar">
+            <input type="text" id="keySearch" placeholder="Tìm key, Discord ID, IP, ghi chú..." />
+            <select id="keyFilterPlan">
+              <option value="">Tất cả gói</option>
+              <option value="monthly">Tháng</option>
+              <option value="yearly">Năm</option>
+              <option value="lifetime">Lifetime</option>
+            </select>
+            <select id="keyFilterStatus">
+              <option value="">Tất cả trạng thái</option>
+              <option value="active">Đang hoạt động</option>
+              <option value="expired">Hết hạn</option>
+              <option value="revoked">Đã thu hồi</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã Key</th>
+                <th>Sản phẩm</th>
+                <th>Gói</th>
+                <th>Trạng thái</th>
+                <th>Chủ sở hữu</th>
+                <th>IP / Server</th>
+                <th>Hết hạn</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="adminKeysBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN GLOBAL BANS -->
+    <section id="view-admin-bans" class="view">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">GLOBAL SECURITY NETWORK</div>
+          <h2>Hệ Thống Ban Tổng (Global PlayPass &amp; Anticheat)</h2>
+          <p class="muted">Ban tại đây sẽ tự động chặn người chơi trên mọi server FiveM kết nối với ZUNO STORE.</p>
+        </div>
+        <button class="btn btn-sm btn-outline" id="refreshBansBtn">Làm mới</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Thêm Global Ban Mới</div>
+        <form id="createBanForm" class="form-grid">
+          <div class="field">
+            <label>Tên người chơi</label>
+            <input type="text" id="cbName" placeholder="VD: Cheater123" required />
+          </div>
+          <div class="field">
+            <label>License (license:...)</label>
+            <input type="text" id="cbLicense" placeholder="license:xxxx..." />
+          </div>
+          <div class="field">
+            <label>Discord ID</label>
+            <input type="text" id="cbDiscord" placeholder="123456789012345678" />
+          </div>
+          <div class="field">
+            <label>Steam Hex (steam:...)</label>
+            <input type="text" id="cbSteam" placeholder="steam:1100001..." />
+          </div>
+          <div class="field">
+            <label>Thời hạn (phút, 0 = Vĩnh viễn)</label>
+            <input type="number" id="cbDuration" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label>Lý do Ban</label>
+            <input type="text" id="cbReason" placeholder="VD: Sử dụng phần mềm gian lận" required />
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn btn-danger full-width">Ban Tổng Ngay</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head wrap-gap">
+          <div class="panel-title">Danh Sách Global Ban</div>
+          <div class="filter-bar">
+            <input type="text" id="banSearch" placeholder="Tìm mã ban, tên, license, Discord ID..." />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã Ban</th>
+                <th>Người chơi</th>
+                <th>Định danh</th>
+                <th>Lý do</th>
+                <th>Thời hạn</th>
+                <th>Trạng thái</th>
+                <th>Nguồn / Người ban</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="adminBansBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN AUDIT -->
+    <section id="view-admin-audit" class="view">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">SYSTEM LOGS</div>
+          <h2>Nhật Ký Hoạt Động Hệ Thống</h2>
+          <p class="muted">40 thao tác gần nhất từ Admin và Khách hàng trên ZUNO STORE.</p>
+        </div>
+        <button class="btn btn-sm btn-outline" id="refreshAuditBtn">Làm mới</button>
+      </div>
+
+      <div class="panel">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Người thực hiện</th>
+                <th>Hành động</th>
+                <th>Chi tiết</th>
+              </tr>
+            </thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="/assets/badge.png" alt="ZUNO" class="footer-logo" />
+        <span><strong>ZUNO STUDIO</strong> © 2026 — Store, License Key &amp; Global PlayPass Network</span>
+      </div>
+      <div class="footer-note">Not affiliated with Rockstar Games or Take-Two Interactive.</div>
+    </div>
+  </footer>
+
+  <!-- MODAL GENERATED KEYS -->
+  <div class="modal-backdrop hidden" id="keysModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Key Vừa Tạo Thành Công</h3>
+        <button class="icon-btn" id="closeModalBtn">✕</button>
+      </div>
+      <p class="muted">Sao chép và gửi mã key bên dưới cho khách hàng (hỗ trợ kích hoạt trực tiếp qua Discord trên web).</p>
+      <textarea id="generatedKeysText" readonly rows="8"></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="copyAllKeysBtn">Copy tất cả Key</button>
+        <button class="btn btn-outline" id="closeModalBtn2">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
