@@ -431,6 +431,11 @@ async function loadMe() {
     alertEl.innerHTML = `
       <strong>Chưa điền Discord Client Secret:</strong> Mở file <code>.env</code> trong thư mục website, điền <code>DISCORD_CLIENT_SECRET</code> và thêm Redirect URI <code>${esc(data.redirectUri)}</code> vào Discord Developer Portal rồi khởi động lại.
     `;
+  } else if (data.authenticated && data.user && data.user.role === 'admin' && data.dbEngine === 'sqlite' && !location.hostname.includes('127.0.0.1') && !location.hostname.includes('localhost')) {
+    alertEl.classList.remove('hidden');
+    alertEl.innerHTML = `
+      <strong>⚠️ Đang chạy Database tạm (SQLite /tmp):</strong> Dữ liệu bạn sửa sẽ bị mất khi F5 sang server khác hoặc khi Deploy mới. Hãy vào <strong>Vercel → Storage → Create Database → Neon → Connect Project → Redeploy</strong> để bật lưu vĩnh viễn <strong>PostgreSQL</strong>!
+    `;
   } else {
     alertEl.classList.add('hidden');
   }

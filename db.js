@@ -2,13 +2,29 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const PG_URL = (
-  process.env.DATABASE_URL ||
-  process.env.POSTGRES_URL ||
-  process.env.POSTGRES_PRISMA_URL ||
-  ''
-).trim();
-const USE_PG = /^postgres(ql)?:\/\//i.test(PG_URL);
+function resolvePgUrl() {
+  const direct = [
+    process.env.DATABASE_URL,
+    process.env.POSTGRES_URL,
+    process.env.POSTGRES_PRISMA_URL,
+    process.env.POSTGRES_URL_NON_POOLING,
+    process.env.NEON_DATABASE_URL,
+  ];
+  for (const v of direct) {
+    const s = String(v || '').trim();
+    if (/^postgres(ql)?:\/\//i.test(s)) return s;
+  }
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/(DATABASE_URL|POSTGRES_URL|NEON.*URL)/i.test(k)) {
+      const s = String(v || '').trim();
+      if (/^postgres(ql)?:\/\//i.test(s)) return s;
+    }
+  }
+  return '';
+}
+
+const PG_URL = resolvePgUrl();
+const USE_PG = Boolean(PG_URL);
 
 let pool = null;
 let sqliteDb = null;
