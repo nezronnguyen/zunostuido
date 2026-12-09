@@ -94,16 +94,25 @@ function switchTab(tab) {
   if (tab === 'admin-audit') loadAdminOverview();
 }
 
+const CATEGORIES = [
+  { id: 'all', label: 'Tất cả sản phẩm' },
+  { id: 'security', label: '🛡️ Bảo mật & PlayPass' },
+  { id: 'script', label: '💻 Dev Script' },
+  { id: 'server', label: '🖥️ Server & Launcher' },
+  { id: 'map', label: '🗺️ Design Map / MLO' },
+  { id: 'clothing', label: '👕 Quần Áo & Pack' },
+  { id: 'vehicle', label: '🚗 Decal Xe' },
+  { id: 'weapon', label: '🔫 Vũ Khí GTA 5' },
+];
+
+const CATEGORY_LABELS = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
+
 function renderCategoryPills() {
   const wrap = $('#categoryPills');
   if (!wrap) return;
-  const pills = [
-    `<button class="cat-pill ${state.selectedCategory === 'all' ? 'active' : ''}" data-cat="all">Tất cả sản phẩm</button>`,
-    ...state.products.map((p) => (
-      `<button class="cat-pill ${state.selectedCategory === p.slug ? 'active' : ''}" data-cat="${esc(p.slug)}">${esc(p.name)}</button>`
-    )),
-  ];
-  wrap.innerHTML = pills.join('');
+  wrap.innerHTML = CATEGORIES.map((c) => (
+    `<button class="cat-pill ${state.selectedCategory === c.id ? 'active' : ''}" data-cat="${esc(c.id)}">${esc(c.label)}</button>`
+  )).join('');
 }
 
 function syncKeyProductSelect() {
@@ -117,11 +126,16 @@ function syncKeyProductSelect() {
 function renderProducts() {
   const grid = $('#productsGrid');
   const plan = state.selectedPlan;
-  const cycleText = plan === 'lifetime' ? '/ vĩnh viễn' : plan === 'yearly' ? '/ năm (365 ngày)' : '/ tháng (30 ngày)';
+  const cycleText = plan === 'lifetime' ? '/ trọn gói' : plan === 'yearly' ? '/ năm (365 ngày)' : '/ tháng (30 ngày)';
 
   const filtered = state.selectedCategory === 'all'
     ? state.products
-    : state.products.filter((p) => p.slug === state.selectedCategory);
+    : state.products.filter((p) => (p.category || 'script') === state.selectedCategory);
+
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="panel" style="grid-column:1/-1;text-align:center"><p class="muted">Chưa có sản phẩm nào trong danh mục này.</p></div>';
+    return;
+  }
 
   grid.innerHTML = filtered.map((p) => {
     const price = plan === 'lifetime' ? p.price_lifetime : plan === 'yearly' ? p.price_year : p.price_month;
@@ -130,6 +144,7 @@ function renderProducts() {
     const fws = (p.frameworks && p.frameworks.length) ? p.frameworks : meta.frameworks;
     const fwTags = fws.map((fw) => `<span class="fw-tag">${esc(fw)}</span>`).join('');
     const features = (p.features || []).map((f) => `<li>${esc(f)}</li>`).join('');
+    const catLabel = CATEGORY_LABELS[p.category] || p.slug.toUpperCase();
     const visualImg = p.image_url
       ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" class="product-visual-cover" />`
       : `<img src="/assets/badge.png" alt="ZUNO Badge" class="product-visual-badge" />`;
@@ -138,7 +153,7 @@ function renderProducts() {
       <div class="product-card ${featured ? 'featured' : ''}">
         <div class="product-visual">
           ${featured ? `<span class="featured-ribbon">${esc(meta.ribbon)}</span>` : ''}
-          <span class="product-code-tag">${esc(p.slug.toUpperCase())}</span>
+          <span class="product-code-tag">${esc(catLabel)}</span>
           ${visualImg}
         </div>
         <div class="product-body">
@@ -153,7 +168,7 @@ function renderProducts() {
           <div class="product-card-actions">
             ${p.video_url ? `<a href="${esc(p.video_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline full-width">🎬 Xem Video Demo</a>` : ''}
             <a href="${esc(state.discordInvite)}" target="_blank" rel="noopener" class="btn ${featured ? 'btn-chrome' : 'btn-primary'} full-width">
-              Đặt mua gói ${plan === 'lifetime' ? 'Lifetime' : plan === 'yearly' ? 'Năm' : 'Tháng'} qua Discord
+              Liên hệ đặt mua qua Discord
             </a>
           </div>
         </div>
@@ -239,6 +254,7 @@ function resetProductForm() {
 function fillProductForm(p) {
   $('#pfId').value = String(p.id);
   $('#pfName').value = p.name || '';
+  $('#pfCategory').value = p.category || 'script';
   $('#pfSlug').value = p.slug || '';
   $('#pfSlug').disabled = true;
   $('#pfPriceMonth').value = p.price_month || '';
@@ -288,7 +304,7 @@ async function loadAdminProducts() {
       <tr>
         <td>
           <strong>${esc(p.name)}</strong><br/>
-          <span class="muted">${esc(p.slug)}${p.video_url ? ' • 🎬 Có Video' : ''}</span>
+          <span class="muted">${esc(CATEGORY_LABELS[p.category] || p.category || 'script')} • ${esc(p.slug)}${p.video_url ? ' • 🎬 Có Video' : ''}</span>
         </td>
         <td><code>${esc(p.price_month)}</code></td>
         <td><code>${esc(p.price_year)}</code></td>
@@ -542,6 +558,7 @@ function bindEvents() {
     const payload = {
       id: editId ? Number(editId) : undefined,
       name: $('#pfName').value.trim(),
+      category: $('#pfCategory').value,
       slug: $('#pfSlug').value.trim(),
       price_month: $('#pfPriceMonth').value.trim(),
       price_year: $('#pfPriceYear').value.trim(),

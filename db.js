@@ -37,6 +37,7 @@ db.exec(`
     frameworks TEXT NOT NULL DEFAULT '[]',
     image_url TEXT NOT NULL DEFAULT '',
     video_url TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'script',
     active INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL DEFAULT 0
   );
@@ -95,48 +96,136 @@ const productCols = db.prepare('PRAGMA table_info(products)').all().map((c) => c
 if (!productCols.includes('frameworks')) db.exec("ALTER TABLE products ADD COLUMN frameworks TEXT NOT NULL DEFAULT '[]'");
 if (!productCols.includes('image_url')) db.exec("ALTER TABLE products ADD COLUMN image_url TEXT NOT NULL DEFAULT ''");
 if (!productCols.includes('video_url')) db.exec("ALTER TABLE products ADD COLUMN video_url TEXT NOT NULL DEFAULT ''");
+if (!productCols.includes('category')) db.exec("ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT 'script'");
 if (!productCols.includes('created_at')) db.exec('ALTER TABLE products ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
 
-// Seed default ZUNO STORE products if empty
-const productCount = db.prepare('SELECT COUNT(*) AS c FROM products').get().c;
-if (productCount === 0) {
-  const ins = db.prepare(`
-    INSERT INTO products (slug, name, description, price_month, price_year, price_lifetime, features, active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-  `);
-  ins.run(
-    'zn-playpass',
-    'ZN PlayPass & Global Ban',
-    'Hệ thống Allowlist, xác minh Avatar Steam/Discord, đồng bộ Discord Role, hàng chờ Queue và đồng bộ Ban tổng toàn hệ thống.',
-    '49.000đ',
-    '450.000đ',
-    '790.000đ',
-    JSON.stringify(['Xác minh Avatar Steam & Discord', 'Đồng bộ Role Discord tự động', 'Đồng bộ Global Ban Website', 'Hàng chờ ưu tiên & Grace Slot'])
+// Seed default ZUNO STORE products if missing
+const DEFAULT_PRODUCTS = [
+  {
+    slug: 'zn-playpass',
+    name: 'ZN PlayPass & Global Ban',
+    category: 'security',
+    description: 'Hệ thống Allowlist, xác minh Avatar Steam/Discord, đồng bộ Discord Role, hàng chờ Queue và đồng bộ Ban tổng toàn hệ thống.',
+    price_month: '49.000đ',
+    price_year: '450.000đ',
+    price_lifetime: '790.000đ',
+    features: ['Xác minh Avatar Steam & Discord', 'Đồng bộ Role Discord tự động', 'Đồng bộ Global Ban Website', 'Hàng chờ ưu tiên & Grace Slot'],
+    frameworks: ['QBCore', 'QBox', 'ESX', 'Standalone'],
+  },
+  {
+    slug: 'zn-anticheat',
+    name: 'ZN Anticheat V4 + Web Console',
+    category: 'security',
+    description: 'Hệ thống Anticheat đa lớp (Event, Entity, Weapon, Movement, Client Guard) kèm Web Console quản trị không cần vào game.',
+    price_month: '79.000đ',
+    price_year: '750.000đ',
+    price_lifetime: '1.290.000đ',
+    features: ['Web Console đăng nhập Discord', 'Đồng bộ Ban 2 chiều PlayPass', 'Chặn Exploit & Entity Spam', 'Cập nhật chữ ký liên tục'],
+    frameworks: ['QBCore', 'ESX', 'Web Console'],
+  },
+  {
+    slug: 'zn-fullpack',
+    name: 'ZUNO Full Security Suite',
+    category: 'security',
+    description: 'Trọn bộ ZN PlayPass + ZN Anticheat V4 + ZN Protect + ZN AntiDump mở khóa toàn bộ API bảo mật ZUNO STUDIO.',
+    price_month: '99.000đ',
+    price_year: '990.000đ',
+    price_lifetime: '1.690.000đ',
+    features: ['Mở khóa toàn bộ sản phẩm ZUNO', 'Hỗ trợ kỹ thuật ưu tiên 1-1', 'Global Ban Network dùng chung', 'Miễn phí mọi bản cập nhật'],
+    frameworks: ['All Frameworks', 'Full API', 'Priority 1-1'],
+  },
+  {
+    slug: 'dev-script-fivem',
+    name: 'Dev Script FiveM Theo Yêu Cầu',
+    category: 'script',
+    description: 'Nhận code script FiveM độc quyền (Minigame, Nghề, UI NUI React/HTML, Hệ thống Gang/Event) tối ưu 0.00ms theo ý tưởng server.',
+    price_month: 'Từ 150.000đ',
+    price_year: 'Theo dự án',
+    price_lifetime: 'Từ 150.000đ',
+    features: ['Code chuẩn QBCore / QBox / ESX', 'UI đẹp, mượt, tối ưu resmon 0.00ms', 'Bàn giao kèm hướng dẫn cài đặt', 'Bảo hành fix bug miễn phí'],
+    frameworks: ['QBCore', 'QBox', 'ESX', 'Standalone'],
+  },
+  {
+    slug: 'server-launcher-fivem',
+    name: 'Setup Server & Bán Launcher FiveM',
+    category: 'server',
+    description: 'Nhận dựng Server FiveM trọn gói từ A–Z và cung cấp Launcher riêng mang thương hiệu server (tự động kết nối, chống cheat cơ bản, cập nhật tin tức).',
+    price_month: 'Từ 99.000đ',
+    price_year: '890.000đ',
+    price_lifetime: 'Từ 350.000đ',
+    features: ['Launcher UI thiết kế riêng theo logo server', 'Auto-connect 1 click vào server', 'Setup VPS, Database, tối ưu FPS', 'Hỗ trợ kỹ thuật vận hành 1-1'],
+    frameworks: ['FiveM Server', 'Custom Launcher', 'Windows'],
+  },
+  {
+    slug: 'design-map-mlo',
+    name: 'Design Map & Nội Thất MLO GTA 5',
+    category: 'map',
+    description: 'Thiết kế & chỉnh sửa Map, MLO (Khu trung tâm, Trụ sở Gang, Quán Cafe, Garage, Sân khấu Event) chuẩn ánh sáng, nhẹ FPS.',
+    price_month: 'Theo dự án',
+    price_year: 'Theo dự án',
+    price_lifetime: 'Từ 200.000đ',
+    features: ['Thiết kế & mod logo thương hiệu lên Map', 'Tối ưu dung lượng, không tụt FPS', 'Fix lỗi mất tường / collision / ánh sáng', 'Bàn giao file stream sẵn sàng chạy'],
+    frameworks: ['MLO', 'YMAP', 'FiveM Ready'],
+  },
+  {
+    slug: 'pack-clothing-custom',
+    name: 'Pack Clothing & Quần Áo Custom',
+    category: 'clothing',
+    description: 'Bán Pack Quần Áo FiveM tuyển chọn cập nhật trend liên tục và nhận thiết kế đồng phục Gang, Công An, Bác Sĩ, Áo nhóm có logo riêng.',
+    price_month: 'Từ 100.000đ',
+    price_year: 'Theo gói',
+    price_lifetime: 'Từ 150.000đ',
+    features: ['Pack quần áo Nam/Nữ đã nén nhẹ dung lượng', 'Thiết kế áo Gang / Uniform theo logo riêng', 'Không lỗi texture, không đè slot', 'Hỗ trợ gộp pack vào server'],
+    frameworks: ['EUP', 'MP Male/Female', 'Addon Pack'],
+  },
+  {
+    slug: 'decal-xe-livery',
+    name: 'Thiết Kế Decal & Livery Xe GTA 5',
+    category: 'vehicle',
+    description: 'Thiết kế Decal / Livery xe thể thao, xe Gang, xe Cảnh Sát, xe Cứu Thương, Itasha Anime độ phân giải cao sắc nét.',
+    price_month: 'Theo mẫu',
+    price_year: 'Combo ưu đãi',
+    price_lifetime: 'Từ 80.000đ',
+    features: ['Thiết kế độc quyền theo yêu cầu & logo', 'Độ phân giải 2K/4K sắc nét không vỡ hình', 'Gắn sẵn vào file YTD xe của bạn', 'Chỉnh sửa đến khi ưng ý'],
+    frameworks: ['Livery 4K', 'YTD Ready', 'Custom Vehicle'],
+  },
+  {
+    slug: 'vu-khi-gta5-custom',
+    name: 'Vũ Khí & Skin Súng GTA 5 Custom',
+    category: 'weapon',
+    description: 'Cung cấp & custom model súng, skin vũ khí phát sáng/chuyển màu, hiệu ứng đạn và gộp pack vũ khí chuẩn cho server FiveM.',
+    price_month: 'Theo mẫu',
+    price_year: 'Combo ưu đãi',
+    price_lifetime: 'Từ 100.000đ',
+    features: ['Skin vũ khí độc quyền, hiệu ứng đẹp', 'Tương thích ox_inventory / qb-inventory', 'Kèm icon inventory sắc nét', 'Tối ưu dung lượng stream'],
+    frameworks: ['Addon Weapon', 'ox_inventory', 'qb-inventory'],
+  },
+];
+
+const insSeed = db.prepare(`
+  INSERT OR IGNORE INTO products (slug, name, description, price_month, price_year, price_lifetime, features, frameworks, category, active, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+`);
+const seedTs = Math.floor(Date.now() / 1000);
+for (const item of DEFAULT_PRODUCTS) {
+  insSeed.run(
+    item.slug,
+    item.name,
+    item.description,
+    item.price_month,
+    item.price_year,
+    item.price_lifetime,
+    JSON.stringify(item.features),
+    JSON.stringify(item.frameworks),
+    item.category,
+    seedTs
   );
-  ins.run(
-    'zn-anticheat',
-    'ZN Anticheat V4 + Web Console',
-    'Hệ thống Anticheat đa lớp (Event, Entity, Weapon, Movement, Client Guard) kèm Web Console quản trị không cần vào game.',
-    '79.000đ',
-    '750.000đ',
-    '1.290.000đ',
-    JSON.stringify(['Web Console đăng nhập Discord', 'Đồng bộ Ban 2 chiều PlayPass', 'Chặn Exploit & Entity Spam', 'Cập nhật chữ ký liên tục'])
-  );
-  ins.run(
-    'zn-fullpack',
-    'ZUNO Full Security Suite',
-    'Trọn bộ ZN PlayPass + ZN Anticheat V4 + ZN Protect + ZN AntiDump mở khóa toàn bộ API bảo mật ZUNO STUDIO.',
-    '99.000đ',
-    '990.000đ',
-    '1.690.000đ',
-    JSON.stringify(['Mở khóa toàn bộ sản phẩm ZUNO', 'Hỗ trợ kỹ thuật ưu tiên 1-1', 'Global Ban Network dùng chung', 'Miễn phí mọi bản cập nhật'])
-  );
-} else {
-  // Update legacy default prices if untouched
-  db.prepare("UPDATE products SET price_month = '49.000đ', price_year = '450.000đ', price_lifetime = '790.000đ' WHERE slug = 'zn-playpass' AND price_month = '199.000đ'").run();
-  db.prepare("UPDATE products SET price_month = '79.000đ', price_year = '750.000đ', price_lifetime = '1.290.000đ' WHERE slug = 'zn-anticheat' AND price_month = '299.000đ'").run();
-  db.prepare("UPDATE products SET price_month = '99.000đ', price_year = '990.000đ', price_lifetime = '1.690.000đ' WHERE slug = 'zn-fullpack' AND price_month = '399.000đ'").run();
 }
+// Update legacy default prices & categories if untouched
+db.prepare("UPDATE products SET category = 'security' WHERE slug IN ('zn-playpass', 'zn-anticheat', 'zn-fullpack') AND (category IS NULL OR category = '' OR category = 'script')").run();
+db.prepare("UPDATE products SET price_month = '49.000đ', price_year = '450.000đ', price_lifetime = '790.000đ' WHERE slug = 'zn-playpass' AND price_month = '199.000đ'").run();
+db.prepare("UPDATE products SET price_month = '79.000đ', price_year = '750.000đ', price_lifetime = '1.290.000đ' WHERE slug = 'zn-anticheat' AND price_month = '299.000đ'").run();
+db.prepare("UPDATE products SET price_month = '99.000đ', price_year = '990.000đ', price_lifetime = '1.690.000đ' WHERE slug = 'zn-fullpack' AND price_month = '399.000đ'").run();
 
 const PLAN_DAYS = {
   monthly: 30,
@@ -210,6 +299,7 @@ function hydrateProduct(p) {
   if (!p) return null;
   return {
     ...p,
+    category: p.category || 'script',
     features: parseJsonArray(p.features),
     frameworks: parseJsonArray(p.frameworks),
     image_url: p.image_url || '',
@@ -250,12 +340,13 @@ function createProduct(payload, actor = 'admin') {
     : String(payload.frameworks || '').split(',').map((s) => s.trim()).filter(Boolean);
   const imageUrl = String(payload.image_url || payload.imageUrl || '').trim();
   const videoUrl = String(payload.video_url || payload.videoUrl || '').trim();
+  const category = String(payload.category || 'script').trim() || 'script';
   const ts = nowUnix();
 
   const res = db.prepare(`
-    INSERT INTO products (slug, name, description, price_month, price_year, price_lifetime, features, frameworks, image_url, video_url, active, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-  `).run(slug, name, description, priceMonth, priceYear, priceLifetime, JSON.stringify(features), JSON.stringify(frameworks), imageUrl, videoUrl, ts);
+    INSERT INTO products (slug, name, description, price_month, price_year, price_lifetime, features, frameworks, image_url, video_url, category, active, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `).run(slug, name, description, priceMonth, priceYear, priceLifetime, JSON.stringify(features), JSON.stringify(frameworks), imageUrl, videoUrl, category, ts);
 
   const created = getProductById(res.lastInsertRowid);
   addAudit(actor, 'products.create', { id: created.id, slug: created.slug, name: created.name });
@@ -283,14 +374,15 @@ function updateProduct(id, payload, actor = 'admin') {
     : existing.frameworks;
   const imageUrl = payload.image_url !== undefined ? String(payload.image_url).trim() : (existing.image_url || '');
   const videoUrl = payload.video_url !== undefined ? String(payload.video_url).trim() : (existing.video_url || '');
+  const category = payload.category !== undefined ? (String(payload.category).trim() || 'script') : (existing.category || 'script');
   const active = payload.active !== undefined ? (payload.active ? 1 : 0) : existing.active;
 
   db.prepare(`
     UPDATE products
     SET name = ?, description = ?, price_month = ?, price_year = ?, price_lifetime = ?,
-        features = ?, frameworks = ?, image_url = ?, video_url = ?, active = ?
+        features = ?, frameworks = ?, image_url = ?, video_url = ?, category = ?, active = ?
     WHERE id = ?
-  `).run(name, description, priceMonth, priceYear, priceLifetime, features, frameworks, imageUrl, videoUrl, active, existing.id);
+  `).run(name, description, priceMonth, priceYear, priceLifetime, features, frameworks, imageUrl, videoUrl, category, active, existing.id);
 
   const updated = getProductById(existing.id);
   addAudit(actor, 'products.update', { id: updated.id, slug: updated.slug, name: updated.name });
