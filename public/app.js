@@ -663,6 +663,36 @@ function showDiscordPostFeedback(results) {
   }
 }
 
+function getLocalDiscordChannels() {
+  try {
+    return JSON.parse(localStorage.getItem('zuno_discord_channels') || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalDiscordChannels(map) {
+  try {
+    localStorage.setItem('zuno_discord_channels', JSON.stringify(map || {}));
+  } catch {}
+}
+
+function readWebhookFormValues() {
+  return {
+    'dev-script': $('#whDevScript') ? $('#whDevScript').value.trim() : '',
+    'dev-launcher': $('#whDevLauncher') ? $('#whDevLauncher').value.trim() : '',
+    'dev-server': $('#whDevServer') ? $('#whDevServer').value.trim() : '',
+    partner: $('#whPartner') ? $('#whPartner').value.trim() : '',
+    'des-map': $('#whDesMap') ? $('#whDesMap').value.trim() : '',
+    'des-clothing': $('#whDesClothing') ? $('#whDesClothing').value.trim() : '',
+    decal: $('#whDecal') ? $('#whDecal').value.trim() : '',
+    weapon: $('#whWeapon') ? $('#whWeapon').value.trim() : '',
+    video_scripts: $('#whVideoScripts') ? $('#whVideoScripts').value.trim() : '',
+    announcement: $('#whAnnouncement') ? $('#whAnnouncement').value.trim() : '',
+    news: $('#whNews') ? $('#whNews').value.trim() : '',
+  };
+}
+
 async function loadAdminProducts() {
   const tbody = $('#adminProductsBody');
   if (!tbody) return;
@@ -670,7 +700,24 @@ async function loadAdminProducts() {
   try {
     const data = await api('/api/admin/products');
     state.adminProducts = data.products || [];
-    const wh = data.webhooks || {};
+    const serverWh = data.webhooks || {};
+    const localWh = getLocalDiscordChannels();
+    const keys = ['dev-script', 'dev-launcher', 'dev-server', 'partner', 'des-map', 'des-clothing', 'decal', 'weapon', 'video_scripts', 'announcement', 'news'];
+    const wh = {};
+    let needSyncToServer = false;
+    for (const k of keys) {
+      if (serverWh[k]) {
+        wh[k] = serverWh[k];
+      } else if (localWh[k]) {
+        wh[k] = localWh[k];
+        needSyncToServer = true;
+      } else {
+        wh[k] = '';
+      }
+    }
+    if (needSyncToServer) {
+      api('/api/admin/webhooks', { method: 'POST', body: JSON.stringify(wh) }).catch(() => {});
+    }
     const whMap = {
       whDevScript: wh['dev-script'],
       whDevLauncher: wh['dev-launcher'],
@@ -1094,6 +1141,7 @@ function bindEvents() {
         devId: $('#pfPartnerDev') ? $('#pfPartnerDev').value.trim() : '',
         openInfo: $('#pfPartnerOpen') ? $('#pfPartnerOpen').value.trim() : '',
       },
+      fallbackWebhooks: { ...getLocalDiscordChannels(), ...readWebhookFormValues() },
     };
     try {
       const endpoint = editId ? '/api/admin/products/update' : '/api/admin/products/create';
@@ -1139,22 +1187,12 @@ function bindEvents() {
 
   $('#webhookForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const payload = readWebhookFormValues();
+    saveLocalDiscordChannels(payload);
     try {
       await api('/api/admin/webhooks', {
         method: 'POST',
-        body: JSON.stringify({
-          'dev-script': $('#whDevScript').value.trim(),
-          'dev-launcher': $('#whDevLauncher').value.trim(),
-          'dev-server': $('#whDevServer').value.trim(),
-          partner: $('#whPartner').value.trim(),
-          'des-map': $('#whDesMap').value.trim(),
-          'des-clothing': $('#whDesClothing').value.trim(),
-          decal: $('#whDecal').value.trim(),
-          weapon: $('#whWeapon').value.trim(),
-          video_scripts: $('#whVideoScripts').value.trim(),
-          announcement: $('#whAnnouncement').value.trim(),
-          news: $('#whNews').value.trim(),
-        }),
+        body: JSON.stringify(payload),
       });
       toast('Đã lưu cấu hình kênh Discord theo từng mục!');
     } catch (err) {
@@ -1333,6 +1371,7 @@ function bindEvents() {
             discordChannels: targetChannels,
             discordTargetChannel: $('#pfDiscordTarget').value.trim(),
             discordNote: $('#pfDiscordNote').value.trim(),
+            fallbackWebhooks: { ...getLocalDiscordChannels(), ...readWebhookFormValues() },
           }),
         });
         showDiscordPostFeedback(res.discordResults);
