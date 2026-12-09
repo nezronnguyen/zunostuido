@@ -282,12 +282,10 @@ async function postProductToDiscord(product, channels = [], customNote = '') {
 
     const CATEGORY_NAMES = {
       security: '🛡️ Bảo mật & PlayPass',
-      script: '💻 Dev Script FiveM',
-      server: '🖥️ Setup Server & Launcher',
-      map: '🗺️ Design Map / MLO',
-      clothing: '👕 Quần Áo & Pack Clothing',
-      vehicle: '🚗 Decal Xe / Livery',
-      weapon: '🔫 Vũ Khí GTA 5',
+      dev: '💻 Resource • DEV (Script / Server / Launcher)',
+      des: '🎨 Resource • DES (Map MLO / Clothing)',
+      decal: '🚗 Resource • Decal Xe / Livery',
+      weapon: '🔫 Resource • Vũ Khí GTA 5',
     };
     const fields = [
       { name: '📂 Danh mục', value: CATEGORY_NAMES[product.category] || 'Resource & Dịch vụ FiveM', inline: false },

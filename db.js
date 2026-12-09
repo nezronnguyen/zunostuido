@@ -164,7 +164,7 @@ const DEFAULT_PRODUCTS = [
   {
     slug: 'dev-script-fivem',
     name: 'Dev Script FiveM Theo Yêu Cầu',
-    category: 'script',
+    category: 'dev',
     pricing_type: 'resource',
     description: 'Nhận code script FiveM độc quyền (Minigame, Nghề, UI NUI React/HTML, Hệ thống Gang/Event) tối ưu 0.00ms — bàn giao dùng luôn.',
     price_month: '',
@@ -176,7 +176,7 @@ const DEFAULT_PRODUCTS = [
   {
     slug: 'server-launcher-fivem',
     name: 'Setup Server & Bán Launcher FiveM',
-    category: 'server',
+    category: 'dev',
     pricing_type: 'resource',
     description: 'Nhận dựng Server FiveM trọn gói từ A–Z và cung cấp Launcher riêng mang thương hiệu server (auto-connect 1 click, cập nhật tin tức).',
     price_month: '',
@@ -188,7 +188,7 @@ const DEFAULT_PRODUCTS = [
   {
     slug: 'design-map-mlo',
     name: 'Design Map & Nội Thất MLO GTA 5',
-    category: 'map',
+    category: 'des',
     pricing_type: 'resource',
     description: 'Thiết kế & chỉnh sửa Map, MLO (Khu trung tâm, Trụ sở Gang, Quán Cafe, Garage, Sân khấu Event) chuẩn ánh sáng, nhẹ FPS.',
     price_month: '',
@@ -200,7 +200,7 @@ const DEFAULT_PRODUCTS = [
   {
     slug: 'pack-clothing-custom',
     name: 'Pack Clothing & Quần Áo Custom',
-    category: 'clothing',
+    category: 'des',
     pricing_type: 'resource',
     description: 'Bán Pack Quần Áo FiveM tuyển chọn cập nhật trend liên tục và nhận thiết kế đồng phục Gang, Công An, Bác Sĩ, Áo nhóm có logo riêng.',
     price_month: '',
@@ -212,7 +212,7 @@ const DEFAULT_PRODUCTS = [
   {
     slug: 'decal-xe-livery',
     name: 'Thiết Kế Decal & Livery Xe GTA 5',
-    category: 'vehicle',
+    category: 'decal',
     pricing_type: 'resource',
     description: 'Thiết kế Decal / Livery xe thể thao, xe Gang, xe Cảnh Sát, xe Cứu Thương, Itasha Anime độ phân giải cao sắc nét.',
     price_month: '',
@@ -255,8 +255,11 @@ for (const item of DEFAULT_PRODUCTS) {
     seedTs
   );
 }
-// Ensure security products are marked subscription and resource products have ticket-based pricing
+// Ensure security products are marked subscription and normalize resource sub-groups (dev, des, decal, weapon)
 db.prepare("UPDATE products SET category = 'security', pricing_type = 'subscription' WHERE slug IN ('zn-playpass', 'zn-anticheat', 'zn-fullpack')").run();
+db.prepare("UPDATE products SET category = 'dev' WHERE category IN ('script', 'server')").run();
+db.prepare("UPDATE products SET category = 'des' WHERE category IN ('map', 'clothing')").run();
+db.prepare("UPDATE products SET category = 'decal' WHERE category = 'vehicle'").run();
 db.prepare("UPDATE products SET pricing_type = 'resource', price_month = '', price_year = '', price_lifetime = '' WHERE slug IN ('dev-script-fivem', 'server-launcher-fivem', 'design-map-mlo', 'pack-clothing-custom', 'decal-xe-livery', 'vu-khi-gta5-custom') AND price_lifetime LIKE 'Từ %'").run();
 
 const teamCols = db.prepare('PRAGMA table_info(team_members)').all().map((c) => c.name);
