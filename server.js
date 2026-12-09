@@ -268,105 +268,177 @@ function isValidHttpUrl(str) {
   }
 }
 
-async function postProductToDiscord(product, channels = [], customNote = '') {
+async function postProductToDiscord(product, channels = [], customNote = '', customTarget = '') {
   const webhooks = store.getWebhookSettings();
-  const list = Array.isArray(channels) ? channels : [];
+  const rawList = Array.isArray(channels) ? [...channels] : [];
   const results = [];
 
-  for (const ch of list) {
-    const url = (webhooks[ch] || '').trim();
-    if (!url || !isValidHttpUrl(url)) {
-      results.push({ channel: ch, ok: false, error: 'Chưa cấu hình Webhook URL cho kênh này.' });
-      continue;
-    }
+  const targets = [];
+  const seen = new Set();
 
-    const CATEGORY_NAMES = {
-      security: '🛡️ Bảo mật & PlayPass',
-      dev: '💻 Resource • DEV (Script / Server / Launcher)',
-      des: '🎨 Resource • DES (Map MLO / Clothing)',
-      decal: '🚗 Resource • Decal Xe / Livery',
-      weapon: '🔫 Resource • Vũ Khí GTA 5',
-    };
-    const fields = [
-      { name: '📂 Danh mục', value: CATEGORY_NAMES[product.category] || 'Resource & Dịch vụ FiveM', inline: false },
-    ];
-    if (product.pricing_type === 'subscription') {
-      fields.push(
-        { name: '📅 Gói Tháng', value: `\`${product.price_month || 'Liên hệ'}\``, inline: true },
-        { name: '📆 Gói Năm', value: `\`${product.price_year || 'Liên hệ'}\``, inline: true },
-        { name: '♾️ Lifetime', value: `\`${product.price_lifetime || 'Liên hệ'}\``, inline: true }
-      );
+  const pushTarget = (label, rawVal, isForumHint = false) => {
+    const val = String(rawVal || '').trim();
+    if (!val) {
+      results.push({ channel: label, ok: false, error: 'Chưa cấu hình Channel ID hoặc Webhook URL cho kênh này.' });
+      return;
+    }
+    if (seen.has(val)) return;
+    seen.add(val);
+    targets.push({ label, target: val, isForumHint });
+  };
+
+  if (customTarget && String(customTarget).trim()) {
+    pushTarget('Kênh chỉ định', customTarget, false);
+  }
+
+  for (const ch of rawList) {
+    if (ch === 'auto_category') {
+      const catKey = product.category || 'dev-script';
+      pushTarget(`Mục ${catKey}`, webhooks[catKey] || webhooks.video_scripts || '', catKey === 'video_scripts');
     } else {
-      fields.push(
-        {
-          name: product.price_lifetime ? '💰 Giá bán đứt' : '🎫 Báo giá & Đặt hàng',
-          value: product.price_lifetime ? `\`${product.price_lifetime}\`` : 'Mở Ticket trên Discord để nhận báo giá & giao file',
-          inline: true,
-        }
-      );
+      pushTarget(ch, webhooks[ch] || '', ch === 'video_scripts');
     }
-    if (product.frameworks && product.frameworks.length) {
-      fields.push({ name: '⚙️ Tương thích', value: product.frameworks.join(' • '), inline: false });
-    }
-    if (product.features && product.features.length) {
-      fields.push({
-        name: '✨ Tính năng nổi bật',
-        value: product.features.map((f) => `• ${f}`).join('\n').slice(0, 1000),
-        inline: false,
-      });
-    }
-    if (product.video_url && isValidHttpUrl(product.video_url)) {
-      fields.push({ name: '🎬 Video Demo', value: `[Xem video giới thiệu](${product.video_url})`, inline: true });
-    }
-    fields.push({ name: '🌐 Cửa hàng ZUNO STUDIO', value: `[Mở Website Store](${BASE_URL})`, inline: true });
+  }
 
-    const descParts = [];
-    if (customNote && String(customNote).trim()) descParts.push(String(customNote).trim());
-    if (product.description) descParts.push(product.description);
+  if (!targets.length) return results;
 
-    const embed = {
-      title: `🛒 ${product.name}`,
-      url: BASE_URL,
-      description: descParts.join('\n\n').slice(0, 4000),
-      color: 0x0095ff,
-      fields,
-      footer: { text: 'ZUNO STUDIO • Official FiveM Store' },
-      timestamp: new Date().toISOString(),
-    };
+  const CATEGORY_NAMES = {
+    security: '🛡️ Bảo mật & PlayPass',
+    'dev-script': '💻 Resource • DEV SCRIPT',
+    'dev-launcher': '🚀 Resource • DEV LAUNCHER',
+    'dev-server': '🖥️ Resource • DEV SERVER',
+    'des-map': '🗺️ Resource • DESIGN MAP / MLO',
+    'des-clothing': '👕 Resource • QUẦN ÁO & PACK',
+    decal: '🚗 Resource • DECAL XE / LIVERY',
+    weapon: '🔫 Resource • VŨ KHÍ GTA 5',
+    dev: '💻 Resource • DEV',
+    des: '🎨 Resource • DES',
+  };
 
-    if (product.image_url && isValidHttpUrl(product.image_url)) {
-      embed.image = { url: product.image_url };
-    }
+  const fields = [
+    { name: '📂 Mục Resource', value: CATEGORY_NAMES[product.category] || 'Resource & Dịch vụ FiveM', inline: false },
+  ];
+  if (product.pricing_type === 'subscription') {
+    fields.push(
+      { name: '📅 Gói Tháng', value: `\`${product.price_month || 'Liên hệ'}\``, inline: true },
+      { name: '📆 Gói Năm', value: `\`${product.price_year || 'Liên hệ'}\``, inline: true },
+      { name: '♾️ Lifetime', value: `\`${product.price_lifetime || 'Liên hệ'}\``, inline: true }
+    );
+  } else {
+    fields.push({
+      name: product.price_lifetime ? '💰 Giá bán đứt' : '🎫 Báo giá & Đặt hàng',
+      value: product.price_lifetime ? `\`${product.price_lifetime}\`` : 'Mở Ticket trên Discord để nhận báo giá & giao file',
+      inline: true,
+    });
+  }
+  if (product.frameworks && product.frameworks.length) {
+    fields.push({ name: '⚙️ Tương thích', value: product.frameworks.join(' • '), inline: false });
+  }
+  if (product.features && product.features.length) {
+    fields.push({
+      name: '✨ Tính năng nổi bật',
+      value: product.features.map((f) => `• ${f}`).join('\n').slice(0, 1000),
+      inline: false,
+    });
+  }
+  if (product.video_url && isValidHttpUrl(product.video_url)) {
+    fields.push({ name: '🎬 Video Demo', value: `[Xem video giới thiệu](${product.video_url})`, inline: true });
+  }
+  fields.push({ name: '🌐 Cửa hàng ZUNO STUDIO', value: `[Mở Website Store](${BASE_URL})`, inline: true });
 
-    const bodyPayload = {
-      username: 'ZUNO STUDIO STORE',
-      embeds: [embed],
-    };
+  const descParts = [];
+  if (customNote && String(customNote).trim()) descParts.push(String(customNote).trim());
+  if (product.description) descParts.push(product.description);
 
-    if (product.video_url && isValidHttpUrl(product.video_url)) {
-      bodyPayload.content = `🎬 **Demo:** ${product.video_url}`;
-    }
+  const embed = {
+    title: `🛒 ${product.name}`,
+    url: BASE_URL,
+    description: descParts.join('\n\n').slice(0, 4000),
+    color: 0x0095ff,
+    fields,
+    footer: { text: 'ZUNO STUDIO • Official FiveM Store' },
+    timestamp: new Date().toISOString(),
+  };
 
-    // Forum channel (video-scripts) requires thread_name to create a new Forum post
-    if (ch === 'video_scripts') {
-      bodyPayload.thread_name = String(product.name || 'ZUNO Script').slice(0, 100);
-    }
+  if (product.image_url && isValidHttpUrl(product.image_url)) {
+    embed.image = { url: product.image_url };
+  }
 
+  const contentLine = (product.video_url && isValidHttpUrl(product.video_url))
+    ? `🎬 **Video Demo:** ${product.video_url}`
+    : undefined;
+
+  for (const item of targets) {
+    const isChannelId = /^\d{17,22}$/.test(item.target);
     try {
-      const sep = url.includes('?') ? '&' : '?';
-      const resp = await fetch(`${url}${sep}wait=true`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
-      });
-      if (!resp.ok) {
-        const errText = await resp.text().catch(() => '');
-        results.push({ channel: ch, ok: false, error: `Discord trả mã ${resp.status}: ${errText.slice(0, 160)}` });
+      if (isChannelId) {
+        if (!DISCORD_BOT_TOKEN) {
+          results.push({ channel: item.label, ok: false, error: 'Cần cấu hình DISCORD_BOT_TOKEN để gửi bằng Channel ID (hoặc dùng Webhook URL).' });
+          continue;
+        }
+        const msgPayload = { embeds: [embed] };
+        if (contentLine) msgPayload.content = contentLine;
+
+        const resp = await fetch(`https://discord.com/api/v10/channels/${item.target}/messages`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
+          },
+          body: JSON.stringify(msgPayload),
+        });
+        if (resp.ok) {
+          results.push({ channel: item.label, ok: true });
+        } else {
+          const errText = await resp.text().catch(() => '');
+          if (resp.status === 400 && (errText.includes('220001') || errText.toLowerCase().includes('forum'))) {
+            const threadResp = await fetch(`https://discord.com/api/v10/channels/${item.target}/threads`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
+              },
+              body: JSON.stringify({
+                name: String(product.name || 'ZUNO Resource').slice(0, 100),
+                message: msgPayload,
+              }),
+            });
+            if (threadResp.ok) {
+              results.push({ channel: item.label, ok: true });
+            } else {
+              const tErr = await threadResp.text().catch(() => '');
+              results.push({ channel: item.label, ok: false, error: `Discord Forum trả mã ${threadResp.status}: ${tErr.slice(0, 140)}` });
+            }
+          } else {
+            results.push({ channel: item.label, ok: false, error: `Discord Channel trả mã ${resp.status}: ${errText.slice(0, 140)}` });
+          }
+        }
+      } else if (isValidHttpUrl(item.target)) {
+        const bodyPayload = {
+          username: 'ZUNO STUDIO STORE',
+          embeds: [embed],
+        };
+        if (contentLine) bodyPayload.content = contentLine;
+        if (item.isForumHint) {
+          bodyPayload.thread_name = String(product.name || 'ZUNO Resource').slice(0, 100);
+        }
+        const sep = item.target.includes('?') ? '&' : '?';
+        const resp = await fetch(`${item.target}${sep}wait=true`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyPayload),
+        });
+        if (!resp.ok) {
+          const errText = await resp.text().catch(() => '');
+          results.push({ channel: item.label, ok: false, error: `Discord Webhook trả mã ${resp.status}: ${errText.slice(0, 140)}` });
+        } else {
+          results.push({ channel: item.label, ok: true });
+        }
       } else {
-        results.push({ channel: ch, ok: true });
+        results.push({ channel: item.label, ok: false, error: 'Định dạng không hợp lệ (nhập Channel ID số hoặc Webhook URL https://...).' });
       }
     } catch (e) {
-      results.push({ channel: ch, ok: false, error: e.message || 'Lỗi kết nối Discord Webhook' });
+      results.push({ channel: item.label, ok: false, error: e.message || 'Lỗi kết nối Discord' });
     }
   }
   return results;
@@ -677,8 +749,9 @@ async function handleRequest(req, res) {
         const body = await readJsonBody(req);
         const product = store.createProduct(body, actor);
         const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
-        const discordResults = channels.length
-          ? await postProductToDiscord(product, channels, body.discordNote || '')
+        const targetChannel = String(body.discordTargetChannel || '').trim();
+        const discordResults = (channels.length || targetChannel)
+          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel)
           : [];
         return sendJson(res, 200, { ok: true, product, discordResults });
       }
@@ -686,8 +759,9 @@ async function handleRequest(req, res) {
         const body = await readJsonBody(req);
         const product = store.updateProduct(body.id, body, actor);
         const channels = Array.isArray(body.discordChannels) ? body.discordChannels : [];
-        const discordResults = channels.length
-          ? await postProductToDiscord(product, channels, body.discordNote || '')
+        const targetChannel = String(body.discordTargetChannel || '').trim();
+        const discordResults = (channels.length || targetChannel)
+          ? await postProductToDiscord(product, channels, body.discordNote || '', targetChannel)
           : [];
         return sendJson(res, 200, { ok: true, product, discordResults });
       }
@@ -702,9 +776,10 @@ async function handleRequest(req, res) {
         if (!product) return sendJson(res, 404, { ok: false, error: 'Không tìm thấy sản phẩm.' });
         const channels = Array.isArray(body.discordChannels) && body.discordChannels.length
           ? body.discordChannels
-          : ['video_scripts'];
-        const discordResults = await postProductToDiscord(product, channels, body.discordNote || '');
-        store.addAudit(actor, 'products.repost_discord', { id: product.id, channels, discordResults });
+          : ['auto_category'];
+        const targetChannel = String(body.discordTargetChannel || '').trim();
+        const discordResults = await postProductToDiscord(product, channels, body.discordNote || '', targetChannel);
+        store.addAudit(actor, 'products.repost_discord', { id: product.id, channels, targetChannel, discordResults });
         return sendJson(res, 200, { ok: true, discordResults });
       }
       if (method === 'POST' && pathname === '/api/admin/webhooks') {

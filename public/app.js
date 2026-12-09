@@ -109,10 +109,13 @@ function switchTab(tab) {
 
 const RESOURCE_GROUPS = [
   { id: 'all', label: 'Tất cả Resource', desc: '' },
-  { id: 'dev', label: '💻 DEV', desc: 'Dev Script FiveM • Setup Server • Bán Launcher' },
-  { id: 'des', label: '🎨 DES', desc: 'Design Map / MLO • Quần Áo & Pack Clothing' },
-  { id: 'decal', label: '🚗 Decal', desc: 'Thiết kế Decal Xe • Livery 2K/4K' },
-  { id: 'weapon', label: '🔫 Vũ Khí', desc: 'Vũ Khí GTA 5 • Skin Súng Custom' },
+  { id: 'dev-script', label: '💻 DEV SCRIPT', desc: 'Script FiveM độc quyền • UI NUI • Tối ưu 0.00ms' },
+  { id: 'dev-launcher', label: '🚀 DEV LAUNCHER', desc: 'Launcher riêng theo thương hiệu • Auto-Connect 1 click' },
+  { id: 'dev-server', label: '🖥️ DEV SERVER', desc: 'Setup Server trọn gói • VPS • Database • Tối ưu FPS' },
+  { id: 'des-map', label: '🗺️ DESIGN MAP / MLO', desc: 'Thiết kế Map • Nội thất MLO • Chỉnh sửa ánh sáng' },
+  { id: 'des-clothing', label: '👕 QUẦN ÁO & PACK', desc: 'Pack Clothing Nam/Nữ • Đồng phục Gang / Ngành' },
+  { id: 'decal', label: '🚗 DECAL XE', desc: 'Thiết kế Decal Xe • Livery 2K/4K sắc nét' },
+  { id: 'weapon', label: '🔫 VŨ KHÍ GTA 5', desc: 'Vũ Khí GTA 5 • Skin Súng Custom & Pack Inventory' },
 ];
 
 const CATEGORY_LABELS = {
@@ -121,11 +124,42 @@ const CATEGORY_LABELS = {
 };
 
 function normalizeResourceGroup(cat) {
-  if (cat === 'script' || cat === 'server' || cat === 'dev') return 'dev';
-  if (cat === 'map' || cat === 'clothing' || cat === 'des') return 'des';
+  if (cat === 'script' || cat === 'dev' || cat === 'dev-script') return 'dev-script';
+  if (cat === 'launcher' || cat === 'dev-launcher') return 'dev-launcher';
+  if (cat === 'server' || cat === 'dev-server') return 'dev-server';
+  if (cat === 'map' || cat === 'des' || cat === 'des-map') return 'des-map';
+  if (cat === 'clothing' || cat === 'des-clothing') return 'des-clothing';
   if (cat === 'vehicle' || cat === 'decal') return 'decal';
   if (cat === 'weapon') return 'weapon';
-  return 'dev';
+  return 'dev-script';
+}
+
+function getVideoEmbedHtml(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  if (ytMatch) {
+    return `<iframe src="https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+  }
+  const stMatch = url.match(/streamable\.com\/(?:e\/)?([A-Za-z0-9]+)/);
+  if (stMatch) {
+    return `<iframe src="https://streamable.com/e/${stMatch[1]}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+  }
+  if (/\.(mp4|webm|ogg)(\?|$)/i.test(url)) {
+    return `<video src="${esc(url)}" controls autoplay playsinline></video>`;
+  }
+  return `<div style="height:100%;display:grid;place-items:center;padding:20px;text-align:center;color:#94a3b8">Video này không hỗ trợ nhúng trực tiếp — bấm <strong>Mở link gốc ↗</strong> bên dưới để xem ngay.</div>`;
+}
+
+function openVideoModal(url, title) {
+  $('#videoModalTitle').textContent = title ? `🎬 Demo: ${title}` : '🎬 Video Demo';
+  $('#videoFrameWrap').innerHTML = getVideoEmbedHtml(url);
+  $('#videoExternalLink').href = url;
+  $('#videoModal').classList.remove('hidden');
+}
+
+function closeVideoModal() {
+  $('#videoModal').classList.add('hidden');
+  $('#videoFrameWrap').innerHTML = '';
 }
 
 function renderCategoryPills() {
@@ -172,6 +206,7 @@ function buildProductCard(p, { isResource = false, plan = 'monthly', cycleText =
       <div class="product-visual">
         ${featured ? `<span class="featured-ribbon">${esc(meta.ribbon)}</span>` : ''}
         <span class="product-code-tag">${esc(catLabel)}</span>
+        ${p.video_url ? `<button type="button" class="video-play-chip" data-video-url="${esc(p.video_url)}" data-video-title="${esc(p.name)}">▶ Video Demo</button>` : ''}
         ${visualImg}
       </div>
       <div class="product-body">
@@ -181,7 +216,7 @@ function buildProductCard(p, { isResource = false, plan = 'monthly', cycleText =
         ${priceBlock}
         <ul class="feature-list">${features}</ul>
         <div class="product-card-actions">
-          ${p.video_url ? `<a href="${esc(p.video_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline full-width">🎬 Xem Video Demo</a>` : ''}
+          ${p.video_url ? `<button type="button" class="btn btn-sm btn-outline full-width" data-video-url="${esc(p.video_url)}" data-video-title="${esc(p.name)}">🎬 Xem Video Demo</button>` : ''}
           <a href="${esc(state.discordInvite)}" target="_blank" rel="noopener" class="btn ${featured ? 'btn-chrome' : 'btn-primary'} full-width">
             ${esc(ctaLabel)}
           </a>
@@ -459,6 +494,7 @@ function fillProductForm(p) {
   $('#pfVideoUrl').value = p.video_url || '';
   $('#pfDesc').value = p.description || '';
   $('#pfFeatures').value = (p.features || []).join('\n');
+  $('#pfDiscordTarget').value = '';
   $('#pfDiscordNote').value = '';
   $$('input[name="discordChannel"]').forEach((el) => { el.checked = false; });
   $('#productFormTitle').textContent = `Đang chỉnh sửa: ${p.name}`;
@@ -485,9 +521,21 @@ async function loadAdminProducts() {
     const data = await api('/api/admin/products');
     state.adminProducts = data.products || [];
     const wh = data.webhooks || {};
-    if ($('#whVideoScripts')) $('#whVideoScripts').value = wh.video_scripts || '';
-    if ($('#whAnnouncement')) $('#whAnnouncement').value = wh.announcement || '';
-    if ($('#whNews')) $('#whNews').value = wh.news || '';
+    const whMap = {
+      whDevScript: wh['dev-script'],
+      whDevLauncher: wh['dev-launcher'],
+      whDevServer: wh['dev-server'],
+      whDesMap: wh['des-map'],
+      whDesClothing: wh['des-clothing'],
+      whDecal: wh.decal,
+      whWeapon: wh.weapon,
+      whVideoScripts: wh.video_scripts,
+      whAnnouncement: wh.announcement,
+      whNews: wh.news,
+    };
+    for (const [id, val] of Object.entries(whMap)) {
+      if ($(`#${id}`)) $(`#${id}`).value = val || '';
+    }
 
     if (!state.adminProducts.length) {
       tbody.innerHTML = '<tr><td colspan="5" class="muted">Chưa có sản phẩm nào.</td></tr>';
@@ -861,6 +909,7 @@ function bindEvents() {
       description: $('#pfDesc').value.trim(),
       features: $('#pfFeatures').value.trim(),
       discordChannels,
+      discordTargetChannel: $('#pfDiscordTarget').value.trim(),
       discordNote: $('#pfDiscordNote').value.trim(),
     };
     try {
@@ -911,12 +960,19 @@ function bindEvents() {
       await api('/api/admin/webhooks', {
         method: 'POST',
         body: JSON.stringify({
+          'dev-script': $('#whDevScript').value.trim(),
+          'dev-launcher': $('#whDevLauncher').value.trim(),
+          'dev-server': $('#whDevServer').value.trim(),
+          'des-map': $('#whDesMap').value.trim(),
+          'des-clothing': $('#whDesClothing').value.trim(),
+          decal: $('#whDecal').value.trim(),
+          weapon: $('#whWeapon').value.trim(),
           video_scripts: $('#whVideoScripts').value.trim(),
           announcement: $('#whAnnouncement').value.trim(),
           news: $('#whNews').value.trim(),
         }),
       });
-      toast('Đã lưu cấu hình Discord Webhooks!');
+      toast('Đã lưu cấu hình kênh Discord theo từng mục!');
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -970,6 +1026,12 @@ function bindEvents() {
   });
 
   document.body.addEventListener('click', async (e) => {
+    const videoBtn = e.target.closest('[data-video-url]');
+    if (videoBtn) {
+      openVideoModal(videoBtn.dataset.videoUrl, videoBtn.dataset.videoTitle || '');
+      return;
+    }
+
     const copyBtn = e.target.closest('[data-copy]');
     if (copyBtn) return copyText(copyBtn.dataset.copy);
 
@@ -1066,13 +1128,14 @@ function bindEvents() {
     const repostProdBtn = e.target.closest('[data-prod-repost]');
     if (repostProdBtn) {
       const channels = getSelectedDiscordChannels();
-      const targetChannels = channels.length ? channels : ['video_scripts'];
+      const targetChannels = channels.length ? channels : ['auto_category'];
       try {
         const res = await api('/api/admin/products/repost', {
           method: 'POST',
           body: JSON.stringify({
             id: Number(repostProdBtn.dataset.prodRepost),
             discordChannels: targetChannels,
+            discordTargetChannel: $('#pfDiscordTarget').value.trim(),
             discordNote: $('#pfDiscordNote').value.trim(),
           }),
         });
@@ -1159,6 +1222,12 @@ function bindEvents() {
   $('#closeModalBtn').addEventListener('click', closeModal);
   $('#closeModalBtn2').addEventListener('click', closeModal);
   $('#copyAllKeysBtn').addEventListener('click', () => copyText($('#generatedKeysText').value));
+
+  $('#closeVideoModalBtn').addEventListener('click', closeVideoModal);
+  $('#closeVideoModalBtn2').addEventListener('click', closeVideoModal);
+  $('#videoModal').addEventListener('click', (e) => {
+    if (e.target === $('#videoModal')) closeVideoModal();
+  });
 }
 
 async function init() {

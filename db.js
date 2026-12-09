@@ -164,7 +164,7 @@ const DEFAULT_PRODUCTS = [
   {
     slug: 'dev-script-fivem',
     name: 'Dev Script FiveM Theo Yêu Cầu',
-    category: 'dev',
+    category: 'dev-script',
     pricing_type: 'resource',
     description: 'Nhận code script FiveM độc quyền (Minigame, Nghề, UI NUI React/HTML, Hệ thống Gang/Event) tối ưu 0.00ms — bàn giao dùng luôn.',
     price_month: '',
@@ -174,21 +174,33 @@ const DEFAULT_PRODUCTS = [
     frameworks: ['QBCore', 'QBox', 'ESX', 'Standalone'],
   },
   {
-    slug: 'server-launcher-fivem',
-    name: 'Setup Server & Bán Launcher FiveM',
-    category: 'dev',
+    slug: 'dev-launcher-fivem',
+    name: 'Dev Launcher FiveM Riêng Thương Hiệu',
+    category: 'dev-launcher',
     pricing_type: 'resource',
-    description: 'Nhận dựng Server FiveM trọn gói từ A–Z và cung cấp Launcher riêng mang thương hiệu server (auto-connect 1 click, cập nhật tin tức).',
+    description: 'Thiết kế & lập trình Launcher FiveM riêng theo logo server: đăng nhập 1 click, auto-update, kiểm tra chống cheat và hiển thị tin tức trực tiếp.',
     price_month: '',
     price_year: '',
     price_lifetime: '',
-    features: ['Launcher UI thiết kế riêng theo logo server', 'Auto-connect 1 click vào server', 'Setup VPS, Database, tối ưu FPS', 'Hỗ trợ kỹ thuật vận hành 1-1'],
-    frameworks: ['FiveM Server', 'Custom Launcher', 'Windows'],
+    features: ['UI thiết kế riêng theo màu & logo server', 'Kết nối 1 click (Auto-Connect FiveM)', 'Tích hợp thông báo, Discord & trạng thái server', 'Hỗ trợ build bộ cài đặt Windows hoàn chỉnh'],
+    frameworks: ['Custom Launcher', 'Windows', 'Auto-Connect'],
+  },
+  {
+    slug: 'server-launcher-fivem',
+    name: 'Dev & Setup Server FiveM Trọn Gói',
+    category: 'dev-server',
+    pricing_type: 'resource',
+    description: 'Nhận dựng Server FiveM trọn gói từ A–Z (Full Source QBCore / ESX / QBox, tối ưu FPS, fix lỗi, bảo mật VPS & Database).',
+    price_month: '',
+    price_year: '',
+    price_lifetime: '',
+    features: ['Full Source sạch, tối ưu FPS & Resmon', 'Setup VPS, MariaDB/MySQL, txAdmin & Anti-DDoS', 'Cài sẵn PlayPass & Anticheat bảo vệ server', 'Hỗ trợ kỹ thuật vận hành 1-1'],
+    frameworks: ['FiveM Server', 'QBCore / ESX', 'VPS Setup'],
   },
   {
     slug: 'design-map-mlo',
     name: 'Design Map & Nội Thất MLO GTA 5',
-    category: 'des',
+    category: 'des-map',
     pricing_type: 'resource',
     description: 'Thiết kế & chỉnh sửa Map, MLO (Khu trung tâm, Trụ sở Gang, Quán Cafe, Garage, Sân khấu Event) chuẩn ánh sáng, nhẹ FPS.',
     price_month: '',
@@ -200,7 +212,7 @@ const DEFAULT_PRODUCTS = [
   {
     slug: 'pack-clothing-custom',
     name: 'Pack Clothing & Quần Áo Custom',
-    category: 'des',
+    category: 'des-clothing',
     pricing_type: 'resource',
     description: 'Bán Pack Quần Áo FiveM tuyển chọn cập nhật trend liên tục và nhận thiết kế đồng phục Gang, Công An, Bác Sĩ, Áo nhóm có logo riêng.',
     price_month: '',
@@ -255,12 +267,13 @@ for (const item of DEFAULT_PRODUCTS) {
     seedTs
   );
 }
-// Ensure security products are marked subscription and normalize resource sub-groups (dev, des, decal, weapon)
+// Ensure security products are marked subscription and upgrade default resource subcategories
 db.prepare("UPDATE products SET category = 'security', pricing_type = 'subscription' WHERE slug IN ('zn-playpass', 'zn-anticheat', 'zn-fullpack')").run();
-db.prepare("UPDATE products SET category = 'dev' WHERE category IN ('script', 'server')").run();
-db.prepare("UPDATE products SET category = 'des' WHERE category IN ('map', 'clothing')").run();
-db.prepare("UPDATE products SET category = 'decal' WHERE category = 'vehicle'").run();
-db.prepare("UPDATE products SET pricing_type = 'resource', price_month = '', price_year = '', price_lifetime = '' WHERE slug IN ('dev-script-fivem', 'server-launcher-fivem', 'design-map-mlo', 'pack-clothing-custom', 'decal-xe-livery', 'vu-khi-gta5-custom') AND price_lifetime LIKE 'Từ %'").run();
+db.prepare("UPDATE products SET category = 'dev-script' WHERE slug = 'dev-script-fivem' AND category IN ('dev', 'script')").run();
+db.prepare("UPDATE products SET category = 'dev-server' WHERE slug = 'server-launcher-fivem' AND category IN ('dev', 'server')").run();
+db.prepare("UPDATE products SET category = 'des-map' WHERE slug = 'design-map-mlo' AND category IN ('des', 'map')").run();
+db.prepare("UPDATE products SET category = 'des-clothing' WHERE slug = 'pack-clothing-custom' AND category IN ('des', 'clothing')").run();
+db.prepare("UPDATE products SET pricing_type = 'resource', price_month = '', price_year = '', price_lifetime = '' WHERE slug IN ('dev-script-fivem', 'dev-launcher-fivem', 'server-launcher-fivem', 'design-map-mlo', 'pack-clothing-custom', 'decal-xe-livery', 'vu-khi-gta5-custom') AND price_lifetime LIKE 'Từ %'").run();
 
 const teamCols = db.prepare('PRAGMA table_info(team_members)').all().map((c) => c.name);
 if (!teamCols.includes('discord_id')) db.exec("ALTER TABLE team_members ADD COLUMN discord_id TEXT NOT NULL DEFAULT ''");
@@ -523,23 +536,43 @@ function setSetting(key, value) {
     .run(String(key), String(value || '').trim());
 }
 
+const DISCORD_TARGET_KEYS = [
+  'video_scripts',
+  'announcement',
+  'news',
+  'dev-script',
+  'dev-launcher',
+  'dev-server',
+  'des-map',
+  'des-clothing',
+  'decal',
+  'weapon',
+];
+
 function getWebhookSettings() {
-  return {
+  const out = {
     video_scripts: getSetting('webhook_video_scripts') || (process.env.DISCORD_WEBHOOK_VIDEO_SCRIPTS || '').trim(),
     announcement: getSetting('webhook_announcement') || (process.env.DISCORD_WEBHOOK_ANNOUNCEMENT || '').trim(),
     news: getSetting('webhook_news') || (process.env.DISCORD_WEBHOOK_NEWS || '').trim(),
   };
+  for (const k of DISCORD_TARGET_KEYS) {
+    if (!(k in out)) {
+      const envKey = `DISCORD_CHANNEL_${k.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`;
+      out[k] = getSetting(`webhook_${k}`) || (process.env[envKey] || '').trim();
+    }
+  }
+  return out;
 }
 
 function saveWebhookSettings(payload, actor = 'admin') {
-  if (payload.video_scripts !== undefined) setSetting('webhook_video_scripts', payload.video_scripts);
-  if (payload.announcement !== undefined) setSetting('webhook_announcement', payload.announcement);
-  if (payload.news !== undefined) setSetting('webhook_news', payload.news);
-  addAudit(actor, 'webhooks.update', {
-    video_scripts: !!getSetting('webhook_video_scripts'),
-    announcement: !!getSetting('webhook_announcement'),
-    news: !!getSetting('webhook_news'),
-  });
+  const summary = {};
+  for (const k of DISCORD_TARGET_KEYS) {
+    if (payload[k] !== undefined) {
+      setSetting(`webhook_${k}`, payload[k]);
+      summary[k] = !!String(payload[k] || '').trim();
+    }
+  }
+  addAudit(actor, 'webhooks.update', summary);
   return getWebhookSettings();
 }
 

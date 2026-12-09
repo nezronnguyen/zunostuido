@@ -376,12 +376,15 @@
             <input type="text" id="pfName" placeholder="VD: Pack Clothing Nam/Nữ V2, Decal Xe Gang..." required />
           </div>
           <div class="field">
-            <label>Nhóm / Danh mục *</label>
+            <label>Mục nhỏ trong Resource *</label>
             <select id="pfCategory">
-              <option value="dev">💻 Resource → DEV (Script • Server • Launcher)</option>
-              <option value="des">🎨 Resource → DES (Map MLO • Quần Áo • Pack)</option>
-              <option value="decal">🚗 Resource → Decal (Decal Xe • Livery)</option>
-              <option value="weapon">🔫 Resource → Vũ Khí (Vũ Khí GTA 5)</option>
+              <option value="dev-script">💻 Resource → DEV SCRIPT</option>
+              <option value="dev-launcher">🚀 Resource → DEV LAUNCHER</option>
+              <option value="dev-server">🖥️ Resource → DEV SERVER</option>
+              <option value="des-map">🗺️ Resource → DESIGN MAP / MLO</option>
+              <option value="des-clothing">👕 Resource → QUẦN ÁO &amp; PACK</option>
+              <option value="decal">🚗 Resource → DECAL XE / LIVERY</option>
+              <option value="weapon">🔫 Resource → VŨ KHÍ GTA 5</option>
               <option value="security">🛡️ Cửa hàng → Bảo mật &amp; PlayPass (Gói Key)</option>
             </select>
           </div>
@@ -433,8 +436,12 @@
             <label>Tự động đăng lên kênh Discord</label>
             <div class="discord-channel-picker">
               <label class="ch-pill">
-                <input type="checkbox" name="discordChannel" value="video_scripts" checked />
-                <span>💬 📢 · video-scripts <small>(Forum - Tự tạo bài mới)</small></span>
+                <input type="checkbox" name="discordChannel" value="auto_category" checked />
+                <span>🎯 Đúng kênh Discord của mục này <small>(tự chọn theo mục Resource)</small></span>
+              </label>
+              <label class="ch-pill">
+                <input type="checkbox" name="discordChannel" value="video_scripts" />
+                <span>💬 📢 · video-scripts <small>(Forum)</small></span>
               </label>
               <label class="ch-pill">
                 <input type="checkbox" name="discordChannel" value="announcement" />
@@ -448,6 +455,10 @@
           </div>
 
           <div class="field field-span-2">
+            <label>Discord Channel ID hoặc Webhook chỉ định riêng (tùy chọn)</label>
+            <input type="text" id="pfDiscordTarget" placeholder="Dán Channel ID (VD: 1357924680123456789) hoặc Webhook URL https://..." />
+          </div>
+          <div class="field field-span-2">
             <label>Lời nhắn kèm theo khi đăng Discord (tùy chọn)</label>
             <input type="text" id="pfDiscordNote" placeholder="VD: 🔥 Script mới vừa ra mắt tại ZUNO STUDIO!" />
           </div>
@@ -459,24 +470,52 @@
 
       <div class="panel">
         <div class="panel-head wrap-gap">
-          <div class="panel-title">Cài Đặt Discord Webhook (Để Tự Động Đăng Bài)</div>
-          <span class="muted">Lấy trong Discord → Chỉnh sửa kênh → Tích hợp (Integrations) → Webhooks → Sao chép URL</span>
+          <div class="panel-title">Cài Đặt Kênh Discord Theo Từng Mục Resource</div>
+          <span class="muted">Mỗi ô có thể dán trực tiếp <strong>Channel ID</strong> (dùng Bot Token) hoặc <strong>Webhook URL</strong> của kênh đó</span>
         </div>
         <form id="webhookForm" class="form-grid">
           <div class="field">
-            <label>Webhook kênh 📢 · video-scripts (Forum)</label>
-            <input type="url" id="whVideoScripts" placeholder="https://discord.com/api/webhooks/..." />
+            <label>💻 Kênh DEV SCRIPT</label>
+            <input type="text" id="whDevScript" placeholder="Channel ID hoặc Webhook URL..." />
           </div>
           <div class="field">
-            <label>Webhook kênh 📢 · announcement</label>
-            <input type="url" id="whAnnouncement" placeholder="https://discord.com/api/webhooks/..." />
+            <label>🚀 Kênh DEV LAUNCHER</label>
+            <input type="text" id="whDevLauncher" placeholder="Channel ID hoặc Webhook URL..." />
           </div>
           <div class="field">
-            <label>Webhook kênh 📢 · news</label>
-            <input type="url" id="whNews" placeholder="https://discord.com/api/webhooks/..." />
+            <label>🖥️ Kênh DEV SERVER</label>
+            <input type="text" id="whDevServer" placeholder="Channel ID hoặc Webhook URL..." />
+          </div>
+          <div class="field">
+            <label>🗺️ Kênh DESIGN MAP / MLO</label>
+            <input type="text" id="whDesMap" placeholder="Channel ID hoặc Webhook URL..." />
+          </div>
+          <div class="field">
+            <label>👕 Kênh QUẦN ÁO &amp; PACK</label>
+            <input type="text" id="whDesClothing" placeholder="Channel ID hoặc Webhook URL..." />
+          </div>
+          <div class="field">
+            <label>🚗 Kênh DECAL XE / LIVERY</label>
+            <input type="text" id="whDecal" placeholder="Channel ID hoặc Webhook URL..." />
+          </div>
+          <div class="field">
+            <label>🔫 Kênh VŨ KHÍ GTA 5</label>
+            <input type="text" id="whWeapon" placeholder="Channel ID hoặc Webhook URL..." />
+          </div>
+          <div class="field">
+            <label>💬 Kênh 📢 · video-scripts (Forum)</label>
+            <input type="text" id="whVideoScripts" placeholder="Channel ID hoặc Webhook URL..." />
+          </div>
+          <div class="field">
+            <label># Kênh 📢 · announcement</label>
+            <input type="text" id="whAnnouncement" placeholder="Channel ID hoặc Webhook URL..." />
+          </div>
+          <div class="field">
+            <label># Kênh 📢 · news</label>
+            <input type="text" id="whNews" placeholder="Channel ID hoặc Webhook URL..." />
           </div>
           <div class="field field-submit">
-            <button type="submit" class="btn btn-outline full-width">Lưu Webhook Discord</button>
+            <button type="submit" class="btn btn-outline full-width">Lưu Kênh Discord</button>
           </div>
         </form>
       </div>
@@ -811,6 +850,21 @@
       <div class="modal-actions">
         <button class="btn btn-primary" id="copyAllKeysBtn">Copy tất cả Key</button>
         <button class="btn btn-outline" id="closeModalBtn2">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VIDEO DEMO -->
+  <div class="modal-backdrop hidden" id="videoModal">
+    <div class="modal-card video-modal-card">
+      <div class="modal-head">
+        <h3 id="videoModalTitle">Video Demo</h3>
+        <button class="icon-btn" id="closeVideoModalBtn">✕</button>
+      </div>
+      <div class="video-frame-wrap" id="videoFrameWrap"></div>
+      <div class="modal-actions">
+        <a href="#" target="_blank" rel="noopener" class="btn btn-outline" id="videoExternalLink">Mở link gốc ↗</a>
+        <button class="btn btn-primary" id="closeVideoModalBtn2">Đóng</button>
       </div>
     </div>
   </div>
