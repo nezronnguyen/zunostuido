@@ -789,7 +789,7 @@ async function handleRequest(req, res) {
       const body = await readJsonBody(req);
       const auth = await authorizeFiveMServer(req, body);
       if (!auth.ok) return sendJson(res, 403, { ok: false, error: auth.error });
-      const ban = await store.checkGlobalBan({ license: body.license, discord: body.discord, steam: body.steam });
+      const ban = await store.checkGlobalBan({ license: body.license, discord: body.discord, steam: body.steam, ip: body.ip });
       return sendJson(res, 200, { ok: true, ...ban });
     }
 
@@ -802,6 +802,7 @@ async function handleRequest(req, res) {
         licenseId: body.license,
         discordId: body.discord,
         steamId: body.steam,
+        ipAddress: body.ip || null,
         reason: body.reason || 'Global Ban từ Server FiveM',
         durationMinutes: body.durationMinutes || 0,
         bannedBy: body.bannedBy || auth.serverName,
@@ -809,6 +810,17 @@ async function handleRequest(req, res) {
         licenseKey: auth.licenseKey || null,
       });
       return sendJson(res, 200, { ok: true, ban: created });
+    }
+
+    if (method === 'POST' && pathname === '/api/v1/bans/unban') {
+      const body = await readJsonBody(req);
+      const auth = await authorizeFiveMServer(req, body);
+      if (!auth.ok) return sendJson(res, 403, { ok: false, error: auth.error });
+      const r = await store.unbanByServer(
+        { banCode: body.banCode, license: body.license, discord: body.discord, steam: body.steam },
+        { licenseKey: auth.licenseKey || null, serverName: auth.serverName }
+      );
+      return sendJson(res, r.ok ? 200 : 400, r);
     }
 
     // Customer endpoints
