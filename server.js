@@ -41,6 +41,7 @@ const DISCORD_TICKET_URL = (process.env.DISCORD_TICKET_URL || 'https://discord.c
 const DISCORD_PING_ROLE_ID = (process.env.DISCORD_PING_ROLE_ID || '1577491854008524960').trim();
 const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')).trim();
 const INTERNAL_API_KEY = (process.env.INTERNAL_API_KEY || '').trim();
+const DISCORD_WEBHOOK_GLOBAL_BANS = (process.env.DISCORD_WEBHOOK_GLOBAL_BANS || '').trim();
 const ADMIN_IDS = new Set(
   (process.env.ADMIN_DISCORD_IDS || '1558173249626570825')
     .split(/[,\s]+/)
@@ -804,11 +805,36 @@ async function handleRequest(req, res) {
         steamId: body.steam,
         ipAddress: body.ip || null,
         reason: body.reason || 'Global Ban từ Server FiveM',
-        durationMinutes: body.durationMinutes || 0,
+        durationMinutes: 0,
         bannedBy: body.bannedBy || auth.serverName,
         sourceServer: auth.serverName,
         licenseKey: auth.licenseKey || null,
       });
+      if (DISCORD_WEBHOOK_GLOBAL_BANS && isValidHttpUrl(DISCORD_WEBHOOK_GLOBAL_BANS)) {
+        fetch(DISCORD_WEBHOOK_GLOBAL_BANS, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: 'ZUNO STORE | Global Ban Network',
+            embeds: [{
+              title: `🌍 GLOBAL BAN MỚI — ${created.ban_code}`,
+              color: 0xef4444,
+              fields: [
+                { name: 'Người chơi', value: String(created.player_name || 'Unknown'), inline: true },
+                { name: 'Server phát hiện', value: String(created.source_server || 'Unknown'), inline: true },
+                { name: 'License Key', value: `\`${created.license_key || 'INTERNAL'}\``, inline: true },
+                { name: 'Lý do', value: `\`\`\`${String(created.reason || 'Cheat')}\`\`\``, inline: false },
+                { name: 'License', value: `\`${created.license_id || 'N/A'}\``, inline: false },
+                { name: 'Discord', value: `\`${created.discord_id || 'N/A'}\``, inline: true },
+                { name: 'Steam', value: `\`${created.steam_id || 'N/A'}\``, inline: true },
+                { name: 'IP', value: `\`${created.ip_address || 'N/A'}\``, inline: true },
+              ],
+              footer: { text: 'ZUNO STUDIO • Global Ban Network (Chặn toàn bộ server dùng key ZUNO)' },
+              timestamp: new Date().toISOString(),
+            }],
+          }),
+        }).catch(() => {});
+      }
       return sendJson(res, 200, { ok: true, ban: created });
     }
 
@@ -843,6 +869,18 @@ async function handleRequest(req, res) {
       if (method === 'POST' && pathname === '/api/my/server-name') {
         const body = await readJsonBody(req);
         const r = await store.updateKeyServerNameByCustomer(body.id, body.serverName, sess.user);
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'GET' && pathname === '/api/my/bans') {
+        const data = await store.listUserServerBans(sess.user.id, {
+          search: parsed.searchParams.get('search') || '',
+          serverName: parsed.searchParams.get('server') || '',
+        });
+        return sendJson(res, 200, { ok: true, ...data });
+      }
+      if (method === 'POST' && pathname === '/api/my/bans/unban') {
+        const body = await readJsonBody(req);
+        const r = await store.unbanByCustomer(body.id, sess.user);
         return sendJson(res, r.ok ? 200 : 400, r);
       }
     }
